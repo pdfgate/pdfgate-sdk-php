@@ -387,6 +387,76 @@ HTML;
         );
     }
 
+    public function testChangeEnvelopeRecipientReplacesRecipient(): void
+    {
+        // The recipient is embedded and the envelope is never sent, so no
+        // emails are delivered.
+        $stamp = bin2hex(random_bytes(8));
+        $recipient = self::$client->createRecipient(array(
+            'email' => 'php-sdk-change-' . $stamp . '@example.com',
+            'name' => 'PHP SDK Change Acceptance',
+        ));
+        $newRecipient = self::$client->createRecipient(array(
+            'email' => 'php-sdk-change-new-' . $stamp . '@example.com',
+            'name' => 'PHP SDK Change Acceptance New',
+        ));
+
+        $envelope = self::$client->createEnvelope(array(
+            'requesterName' => 'Acceptance Suite',
+            'documents' => array(
+                array(
+                    'sourceDocumentId' => self::$envelopeSourceDocumentId,
+                    'name' => 'Change Recipient Agreement',
+                    'recipients' => array(
+                        array(
+                            'recipientId' => $recipient->getId(),
+                            'embedded' => true,
+                        ),
+                    ),
+                ),
+            ),
+        ));
+
+        try {
+            try {
+                self::$client->changeEnvelopeRecipient($envelope->getId(), array(
+                    'recipientId' => $recipient->getId(),
+                    'newRecipientId' => $recipient->getId(),
+                ));
+                self::fail('Expected the same recipient as recipientId and newRecipientId to throw.');
+            } catch (ApiException $exception) {
+                self::assertSame(400, $exception->getStatusCode());
+            }
+
+            $changed = self::$client->changeEnvelopeRecipient($envelope->getId(), array(
+                'recipientId' => $recipient->getId(),
+                'documentIds' => array(self::$envelopeSourceDocumentId),
+                'newRecipientId' => $newRecipient->getId(),
+            ));
+
+            self::assertSame($envelope->getId(), $changed->getId());
+            $envelopeRecipients = $changed->getDocuments()[0]->getRecipients();
+            self::assertCount(1, $envelopeRecipients);
+            self::assertSame($newRecipient->getId(), $envelopeRecipients[0]->getRecipientId());
+            self::assertSame($newRecipient->getEmail(), $envelopeRecipients[0]->getEmail());
+            self::assertTrue($envelopeRecipients[0]->isEmbedded());
+            self::assertSame('pending', $envelopeRecipients[0]->getStatus());
+
+            try {
+                self::$client->changeEnvelopeRecipient($envelope->getId(), array(
+                    'recipientId' => $recipient->getId(),
+                    'newRecipientId' => $newRecipient->getId(),
+                ));
+                self::fail('Expected changing a recipient who is no longer on the envelope to throw.');
+            } catch (ApiException $exception) {
+                self::assertSame(404, $exception->getStatusCode());
+            }
+        } finally {
+            self::$client->voidEnvelope($envelope->getId(), 'Acceptance test cleanup');
+            self::$client->deleteEnvelope($envelope->getId());
+        }
+    }
+
     public function testGetFileReturnsPdfStream(): void
     {
         $stream = self::$client->getFile(self::$documentId);

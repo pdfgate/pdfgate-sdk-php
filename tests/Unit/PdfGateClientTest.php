@@ -855,6 +855,78 @@ final class PdfGateClientTest extends TestCase
         ));
     }
 
+    public function testChangeEnvelopeRecipientSendsRecipientIdsAndReturnsTypedEnvelopeResponse(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulChangeEnvelopeRecipientResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $response = $client->changeEnvelopeRecipient('69c0fa44f83ca6a7015f1c8c', array(
+            'recipientId' => 'rcp_old',
+            'documentIds' => array('69bd87a32da418e6c4d2azze'),
+            'newRecipientId' => 'rcp_new',
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('/envelope/69c0fa44f83ca6a7015f1c8c/change-recipient', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            array(
+                'recipientId' => 'rcp_old',
+                'documentIds' => array('69bd87a32da418e6c4d2azze'),
+                'newRecipientId' => 'rcp_new',
+            ),
+            $request->getJsonBody()
+        );
+        self::assertInstanceOf(PdfGateEnvelope::class, $response);
+        self::assertSame('69c0fa44f83ca6a7015f1c8c', $response->getId());
+        self::assertSame(EnvelopeStatus::IN_PROGRESS, $response->getStatus());
+        $recipient = $response->getDocuments()[0]->getRecipients()[0];
+        self::assertSame('rcp_new', $recipient->getRecipientId());
+        self::assertSame('maria@example.com', $recipient->getEmail());
+    }
+
+    public function testChangeEnvelopeRecipientLeavesDocumentIdsOutOfBodyWhenNotGiven(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulChangeEnvelopeRecipientResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->changeEnvelopeRecipient('69c0fa44f83ca6a7015f1c8c', array(
+            'recipientId' => 'rcp_old',
+            'newRecipientId' => 'rcp_new',
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('/envelope/69c0fa44f83ca6a7015f1c8c/change-recipient', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            array(
+                'recipientId' => 'rcp_old',
+                'newRecipientId' => 'rcp_new',
+            ),
+            $request->getJsonBody()
+        );
+    }
+
+    public function testChangeEnvelopeRecipientRejectsEmptyEnvelopeId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulChangeEnvelopeRecipientResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Envelope ID cannot be empty.');
+
+        $client->changeEnvelopeRecipient('   ', array(
+            'recipientId' => 'rcp_old',
+            'newRecipientId' => 'rcp_new',
+        ));
+    }
+
+    public function testWebhookEventTypeExposesEnvelopeRecipientChanged(): void
+    {
+        self::assertSame('envelope.recipient.changed', WebhookEventType::ENVELOPE_RECIPIENT_CHANGED);
+    }
+
     public function testGetEnvelopeUsesGetEndpointAndReturnsTypedEnvelopeResponse(): void
     {
         $transport = new RecordingTransport(new HttpResponse(200, $this->successfulSendEnvelopeResponseBody()));
@@ -1503,6 +1575,11 @@ final class PdfGateClientTest extends TestCase
     private function successfulEmbedLinkResponseBody(): string
     {
         return '{"url":"https://sign.pdfgate.com/embed/token","expiresAt":"2024-02-13T16:06:12.607Z"}';
+    }
+
+    private function successfulChangeEnvelopeRecipientResponseBody(): string
+    {
+        return '{"id":"69c0fa44f83ca6a7015f1c8c","status":"in_progress","documents":[{"sourceDocumentId":"69bd87a32da418e6c4d2azze","recipients":[{"recipientId":"rcp_new","email":"maria@example.com","role":"signer","status":"pending","fields":[]}],"status":"pending"}],"createdAt":"2024-02-13T15:56:12.607Z"}';
     }
 
     private function successfulRecipientResponseBody(): string
