@@ -178,6 +178,11 @@ namespace PdfGate\Type;
  *   recipientId: string,
  *   returnUrl: string
  * }
+ * @phpstan-type ChangeEnvelopeRecipientRequestPayload array{
+ *   recipientId: string,
+ *   documentIds?: list<string>,
+ *   newRecipientId: string
+ * }
  * @phpstan-type CreateRecipientRequestPayload array{
  *   email: string,
  *   name?: string,

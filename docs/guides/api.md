@@ -104,6 +104,27 @@ $embedLink = $client->createEmbedLink('69c0fa44f83ca6a7015f1c8c', [
 echo $embedLink->getUrl();
 ```
 
+## Change an Envelope Recipient
+
+`changeEnvelopeRecipient()` replaces a recipient who has not signed with another recipient, on an envelope in `created` or `in_progress` status. A recipient who has signed a document cannot be changed on that document. The new recipient is an existing recipient and must be different from the one being replaced, so create a new person with `createRecipient()` first. The new recipient keeps the role, fields and signing order of the previous one.
+
+```php
+$newRecipient = $client->createRecipient([
+    'email' => 'maria@example.com',
+    'name' => 'Maria Jones',
+]);
+
+$envelope = $client->changeEnvelopeRecipient('69c0fa44f83ca6a7015f1c8c', [
+    'recipientId' => 'rcp_1a2b3c4d5e6f', // the recipient to replace
+    'newRecipientId' => $newRecipient->getId(),
+    'documentIds' => ['6642381c5c61'], // optional
+]);
+
+echo $envelope->getDocuments()[0]->getRecipients()[0]->getRecipientId();
+```
+
+Without `documentIds` the change applies to every document of the envelope that the recipient has not signed. The change applies to all of the documents or to none. An embedded recipient stays embedded, and embed links created before the change stop working, so always create a new link with `createEmbedLink()` and the `recipientId` of the new recipient. Each changed document triggers the `envelope.recipient.changed` webhook event (`WebhookEventType::ENVELOPE_RECIPIENT_CHANGED`) with `sourceDocumentId`, `newRecipientId` and `previousRecipientId`.
+
 ## Create Recipient
 
 `createRecipient()` stores a recipient so envelopes can reference them by `recipientId`. The email is stored lowercased and cannot be changed later. Emails are not unique; every call creates a new recipient, so list existing recipients first when reuse is intended.

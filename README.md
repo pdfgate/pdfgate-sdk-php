@@ -195,6 +195,27 @@ echo '<iframe src="' . htmlspecialchars($embedLink->getUrl()) . '"></iframe>';
 
 When the session ends the iframe redirects to `returnUrl` with `event` (`signing_complete`, `voided`, `expired` or `not_found`), `envelopeId`, `documentId` and `recipientId` appended as query parameters; existing `returnUrl` query parameters are preserved.
 
+### Change an Envelope Recipient
+
+Replace a recipient who has not signed with another recipient, on an envelope in `created` or `in_progress` status. A recipient who has signed a document cannot be changed on that document. The new recipient is an existing recipient and must be different from the one being replaced, so create a new person with `createRecipient()` first. The new recipient keeps the role, fields and signing order of the previous one.
+
+```php
+$newRecipient = $client->createRecipient([
+    'email' => 'maria@example.com',
+    'name' => 'Maria Jones',
+]);
+
+$envelope = $client->changeEnvelopeRecipient('69c0fa44f83ca6a7015f1c8c', [
+    'recipientId' => 'rcp_1a2b3c4d5e6f', // the recipient to replace
+    'newRecipientId' => $newRecipient->getId(),
+    'documentIds' => ['6642381c5c61'], // optional
+]);
+
+echo $envelope->getDocuments()[0]->getRecipients()[0]->getRecipientId();
+```
+
+Without `documentIds` the change applies to every document of the envelope that the recipient has not signed. The change applies to all of the documents or to none. An embedded recipient stays embedded, and embed links created before the change stop working, so always create a new link with `createEmbedLink()` and the `recipientId` of the new recipient. Each changed document triggers the `envelope.recipient.changed` webhook event (`WebhookEventType::ENVELOPE_RECIPIENT_CHANGED`) with `sourceDocumentId`, `newRecipientId` and `previousRecipientId`.
+
 ### Manage Recipients
 
 Store recipients once and reference them from envelopes by `recipientId`. Emails are not unique — every `createRecipient()` call creates a new recipient — so list existing recipients first when reuse is intended.
@@ -348,7 +369,7 @@ $fetched = $client->getWebhook($webhook->getId());
 $client->deleteWebhook($webhook->getId());
 ```
 
-For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `getEnvelope`, `createEmbedLink`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
+For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
 
 To download generated files, enable **Save files for one month** in PDFGate Dashboard settings.
 

@@ -22,6 +22,13 @@ final class WebhookEventType
      * send. Payload: sourceDocumentId, recipientId, activatedAt.
      */
     public const ENVELOPE_RECIPIENT_ACTIVATED = 'envelope.recipient.activated';
+
+    /**
+     * Occurs when a recipient who had not signed is replaced with another
+     * recipient on a document. Payload: sourceDocumentId, newRecipientId,
+     * previousRecipientId.
+     */
+    public const ENVELOPE_RECIPIENT_CHANGED = 'envelope.recipient.changed';
     public const ENVELOPE_DOCUMENT_COMPLETED = 'envelope.document.completed';
 
     /**

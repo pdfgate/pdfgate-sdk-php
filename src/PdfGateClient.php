@@ -29,6 +29,7 @@ use PdfGate\Http\HttpTransportInterface;
  * @phpstan-import-type GetDocumentQueryPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateEnvelopeRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateEmbedLinkRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type ChangeEnvelopeRecipientRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateRecipientRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type UpdateRecipientRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type AddFormFieldsRequestPayload from \PdfGate\Type\Types
@@ -396,6 +397,43 @@ class PdfGateClient
         );
 
         return EmbedLinkResponse::fromArray($response);
+    }
+
+    /**
+     * Replaces an envelope recipient who has not signed with another
+     * recipient.
+     *
+     * The envelope must be in created or in_progress status. A recipient who
+     * has signed a document cannot be changed on that document. The new
+     * recipient is an existing recipient and must be different from
+     * recipientId, so create a new person with createRecipient() first. The
+     * new recipient keeps the role, fields and signing order of the previous
+     * one. documentIds holds the sourceDocumentId of each document to change.
+     * Without documentIds the change applies to every document of the
+     * envelope that the recipient has not signed. The change applies to all
+     * of the documents or to none.
+     *
+     * An embedded recipient stays embedded. Embed links created before the
+     * change stop working, so always create a new one with createEmbedLink()
+     * and the recipientId of the new recipient. Each changed document
+     * triggers the envelope.recipient.changed webhook event.
+     *
+     * @param string $envelopeId Existing envelope ID.
+     * @param ChangeEnvelopeRecipientRequestPayload $request Change envelope recipient request payload.
+     * @return PdfGateEnvelope
+     */
+    public function changeEnvelopeRecipient(string $envelopeId, array $request): PdfGateEnvelope
+    {
+        if (trim($envelopeId) === '') {
+            throw new InvalidArgumentException('Envelope ID cannot be empty.');
+        }
+
+        $response = $this->requestHandler->postJson(
+            '/envelope/' . rawurlencode($envelopeId) . '/change-recipient',
+            $request
+        );
+
+        return $this->buildEnvelopeResponse($response);
     }
 
     /**
