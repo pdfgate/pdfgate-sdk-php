@@ -99,6 +99,21 @@ class HttpRequest
     }
 
     /**
+     * @param string $url Full request URL without query string.
+     * @param array<string,string> $headers HTTP headers map.
+     * @param array<string,mixed>|null $multipartBody multipart/form-data request body.
+     * @param int $timeout Total request timeout in seconds.
+     */
+    public static function makePatchMultipart(
+        string $url,
+        array $headers = array(),
+        ?array $multipartBody = null,
+        int $timeout = 60
+    ): self {
+        return new self('PATCH', $url, $headers, null, $multipartBody, $timeout);
+    }
+
+    /**
      * @param string $url Full request URL including optional query string.
      * @param array<string,string> $headers HTTP headers map.
      * @param int $timeout Total request timeout in seconds.

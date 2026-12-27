@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PdfGate;
 
 use PdfGate\Dto\EmbedLinkResponse;
+use PdfGate\Dto\PdfGateBranding;
 use PdfGate\Dto\PdfGateEnvelope;
 use PdfGate\Dto\PdfGateDocumentMetadata;
 use PdfGate\Dto\PdfGateRecipient;
@@ -34,6 +35,8 @@ use PdfGate\Http\HttpTransportInterface;
  * @phpstan-import-type UpdateRecipientRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type AddFormFieldsRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateWebhookRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type CreateBrandingRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type UpdateBrandingRequestPayload from \PdfGate\Type\Types
  */
 class PdfGateClient
 {
@@ -261,12 +264,31 @@ class PdfGateClient
      * who sign through the emailed signing link and false for embedded and
      * automatic signing recipients.
      *
+     * brandingId is the branding the envelope uses (see createBranding()).
+     * Left out, the envelope uses the default branding of the account. Pass
+     * null to create an envelope with no branding.
+     *
+     * requestSubject and requestNote set the subject and the message of the
+     * signature request email, on the envelope for every recipient or on a
+     * recipient for that recipient only. A value on a recipient overrides the
+     * envelope's value and the default subject or text. requestSubject is one
+     * line of up to 200 characters and requestNote is plain text of up to
+     * 2,000 characters that keeps its line breaks. The placeholders
+     * {{documentName}}, {{recipientName}} and {{requesterName}} are replaced
+     * when the email is sent and any other placeholder is refused.
+     *
+     * viewers are up to 10 people who do not sign, each given as email and
+     * name. Each viewer gets an email when a document of the envelope is
+     * completed, with a link to the signed documents and their audit logs. A
+     * viewer cannot be a recipient of the envelope and viewers cannot be
+     * changed after the envelope is created.
+     *
      * @param CreateEnvelopeRequestPayload $request Create envelope request payload.
      * @return PdfGateEnvelope
      */
     public function createEnvelope(array $request): PdfGateEnvelope
     {
-        $response = $this->requestHandler->postJson('/envelope', $request);
+        $response = $this->requestHandler->postJson('/envelope', $request, array('brandingId'));
 
         return $this->buildEnvelopeResponse($response);
     }
@@ -523,7 +545,9 @@ class PdfGateClient
 
         $response = $this->requestHandler->patchJson(
             '/recipient/' . rawurlencode($recipientId),
-            $request
+            $request,
+            array(),
+            array('metadata')
         );
 
         return PdfGateRecipient::fromArray($response);
@@ -678,6 +702,156 @@ class PdfGateClient
         }
 
         $this->requestHandler->delete('/webhook/' . rawurlencode($webhookId));
+    }
+
+    /**
+     * Creates a branding: a logo and an optional colour shown in the signing
+     * emails, on the signing page and in the audit log of an envelope, in
+     * place of the PDFGate logo and colours.
+     *
+     * The logo is a PNG or JPG file of 200 KB or less, with a width and a
+     * height of up to 2000 pixels each. primaryColor is a hex value such as
+     * #0055d4 and must be dark enough for white text. isDefault makes this
+     * the branding of every envelope created without a brandingId.
+     *
+     * @param CreateBrandingRequestPayload $request Create branding request payload.
+     * @return PdfGateBranding
+     */
+    public function createBranding(array $request): PdfGateBranding
+    {
+        $response = $this->requestHandler->postMultipart(
+            '/branding',
+            $this->buildBrandingMultipartPayload($request)
+        );
+
+        return PdfGateBranding::fromArray($response);
+    }
+
+    /**
+     * Lists the brandings of the account, newest first.
+     *
+     * @return list<PdfGateBranding>
+     */
+    public function listBrandings(): array
+    {
+        $response = $this->requestHandler->getJson('/brandings');
+
+        if (!array_key_exists('brandings', $response) || !is_array($response['brandings'])) {
+            throw new TransportException('Expected "brandings" to be an array in list brandings response.');
+        }
+
+        $brandings = array();
+        foreach ($response['brandings'] as $brandingPayload) {
+            if (!is_array($brandingPayload)) {
+                throw new TransportException('Expected each branding response to be an object.');
+            }
+
+            $brandings[] = PdfGateBranding::fromArray($brandingPayload);
+        }
+
+        return $brandings;
+    }
+
+    /**
+     * Retrieves a branding by ID.
+     *
+     * @param string $brandingId Existing branding ID.
+     * @return PdfGateBranding
+     */
+    public function getBranding(string $brandingId): PdfGateBranding
+    {
+        if (trim($brandingId) === '') {
+            throw new InvalidArgumentException('Branding ID cannot be empty.');
+        }
+
+        $response = $this->requestHandler->getJson(
+            '/branding/' . rawurlencode($brandingId)
+        );
+
+        return PdfGateBranding::fromArray($response);
+    }
+
+    /**
+     * Updates a branding. Only the fields given change.
+     *
+     * Pass a new logo to replace the image. A primaryColor of null removes
+     * the colour. A given metadata replaces the stored metadata as a whole.
+     * isDefault true makes this the default branding in place of the
+     * previous one and false removes the mark.
+     *
+     * A change applies to every envelope that uses the branding, including
+     * envelopes that were already sent. The address of a replaced logo keeps
+     * working. The ending of logoUrl follows the file type, so it changes
+     * when a PNG is replaced with a JPG. The new image can take up to 10
+     * minutes to appear.
+     *
+     * @param string $brandingId Existing branding ID.
+     * @param UpdateBrandingRequestPayload $request Update branding request payload.
+     * @return PdfGateBranding
+     */
+    public function updateBranding(string $brandingId, array $request): PdfGateBranding
+    {
+        if (trim($brandingId) === '') {
+            throw new InvalidArgumentException('Branding ID cannot be empty.');
+        }
+
+        $path = '/branding/' . rawurlencode($brandingId);
+
+        if (isset($request['logo'])) {
+            // A multipart body has no null, so an empty value removes the colour.
+            if (array_key_exists('primaryColor', $request) && $request['primaryColor'] === null) {
+                $request['primaryColor'] = '';
+            }
+
+            $response = $this->requestHandler->patchMultipart(
+                $path,
+                $this->buildBrandingMultipartPayload($request)
+            );
+
+            return PdfGateBranding::fromArray($response);
+        }
+
+        $response = $this->requestHandler->patchJson($path, $request, array('primaryColor'), array('metadata'));
+
+        return PdfGateBranding::fromArray($response);
+    }
+
+    /**
+     * Deletes a branding.
+     *
+     * Envelopes that used it show the PDFGate logo and colours again.
+     *
+     * @param string $brandingId Existing branding ID.
+     */
+    public function deleteBranding(string $brandingId): void
+    {
+        if (trim($brandingId) === '') {
+            throw new InvalidArgumentException('Branding ID cannot be empty.');
+        }
+
+        $this->requestHandler->delete('/branding/' . rawurlencode($brandingId));
+    }
+
+    /**
+     * Prepares a branding payload for a multipart/form-data request: the
+     * metadata is sent as JSON text.
+     *
+     * @param array<string,mixed> $request
+     * @return array<string,mixed>
+     */
+    private function buildBrandingMultipartPayload(array $request): array
+    {
+        if (isset($request['metadata']) && is_array($request['metadata'])) {
+            $metadata = $request['metadata'] === array() ? '{}' : json_encode($request['metadata']);
+
+            if ($metadata === false) {
+                throw new InvalidArgumentException('Branding metadata cannot be encoded as JSON.');
+            }
+
+            $request['metadata'] = $metadata;
+        }
+
+        return $request;
     }
 
     private function resolveBaseUrl(string $apiKey): string

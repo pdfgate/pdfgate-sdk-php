@@ -77,6 +77,23 @@ final class HttpRequestTest extends TestCase
         self::assertSame(180, $request->getTimeout());
     }
 
+    public function testMakePatchMultipartSetsMultipartBodyOnly(): void
+    {
+        $request = HttpRequest::makePatchMultipart(
+            'https://api.pdfgate.com/branding/brd_123',
+            array('Authorization' => 'Bearer x'),
+            array('name' => 'Acme'),
+            60
+        );
+
+        self::assertSame('PATCH', $request->getMethod());
+        self::assertSame('https://api.pdfgate.com/branding/brd_123', $request->getUrl());
+        self::assertSame(array('Authorization' => 'Bearer x'), $request->getHeaders());
+        self::assertSame(array('name' => 'Acme'), $request->getMultipartBody());
+        self::assertNull($request->getJsonBody());
+        self::assertSame(60, $request->getTimeout());
+    }
+
     public function testMakeGetSetsNoRequestBody(): void
     {
         $request = HttpRequest::makeGet(

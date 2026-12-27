@@ -53,6 +53,12 @@ class EnvelopeRecipientResponse
     /** @var bool Whether the recipient is emailed the signed document when the document completes. */
     private $sendSignedCopy;
 
+    /** @var string|null */
+    private $requestSubject;
+
+    /** @var string|null */
+    private $requestNote;
+
     /**
      * @param list<EnvelopeFieldResponse> $fields
      * @param string $status One of the DocumentRecipientStatus constants.
@@ -70,7 +76,9 @@ class EnvelopeRecipientResponse
         ?int $signingOrder = null,
         ?DateTimeImmutable $activatedAt = null,
         bool $autoSign = false,
-        bool $sendSignedCopy = false
+        bool $sendSignedCopy = false,
+        ?string $requestSubject = null,
+        ?string $requestNote = null
     ) {
         $this->email = $email;
         $this->status = $status;
@@ -85,6 +93,8 @@ class EnvelopeRecipientResponse
         $this->activatedAt = $activatedAt;
         $this->autoSign = $autoSign;
         $this->sendSignedCopy = $sendSignedCopy;
+        $this->requestSubject = $requestSubject;
+        $this->requestNote = $requestNote;
     }
 
     /**
@@ -134,7 +144,13 @@ class EnvelopeRecipientResponse
                 : null,
             self::parseOptionalDate($payload, 'activatedAt', 'envelope recipient response'),
             array_key_exists('autoSign', $payload) ? (bool) $payload['autoSign'] : false,
-            array_key_exists('sendSignedCopy', $payload) ? (bool) $payload['sendSignedCopy'] : false
+            array_key_exists('sendSignedCopy', $payload) ? (bool) $payload['sendSignedCopy'] : false,
+            array_key_exists('requestSubject', $payload) && $payload['requestSubject'] !== null
+                ? (string) $payload['requestSubject']
+                : null,
+            array_key_exists('requestNote', $payload) && $payload['requestNote'] !== null
+                ? (string) $payload['requestNote']
+                : null
         );
     }
 
@@ -240,6 +256,24 @@ class EnvelopeRecipientResponse
     public function isSendSignedCopy(): bool
     {
         return $this->sendSignedCopy;
+    }
+
+    /**
+     * Subject of the signature request email for this recipient only. It
+     * overrides the envelope's requestSubject and the default subject.
+     */
+    public function getRequestSubject(): ?string
+    {
+        return $this->requestSubject;
+    }
+
+    /**
+     * Message of the signature request email for this recipient only. It
+     * overrides the envelope's requestNote and the default text.
+     */
+    public function getRequestNote(): ?string
+    {
+        return $this->requestNote;
     }
 
     /**

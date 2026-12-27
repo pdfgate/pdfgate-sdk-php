@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PdfGate\Tests\Unit;
 
 use PdfGate\Dto\EmbedLinkResponse;
+use PdfGate\Dto\PdfGateBranding;
 use PdfGate\Dto\PdfGateEnvelope;
 use PdfGate\Dto\PdfGateDocumentMetadata;
 use PdfGate\Dto\PdfGateRecipient;
@@ -1301,6 +1302,20 @@ final class PdfGateClientTest extends TestCase
         self::assertSame('rcp_123', $response->getId());
     }
 
+    public function testUpdateRecipientSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulRecipientResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->updateRecipient('rcp_123', array(
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('{"metadata":{}}', json_encode($request->getJsonBody()));
+    }
+
     public function testUpdateRecipientRejectsEmptyRecipientId(): void
     {
         $transport = new RecordingTransport(new HttpResponse(200, $this->successfulRecipientResponseBody()));
@@ -1515,6 +1530,438 @@ final class PdfGateClientTest extends TestCase
         $recipient = $envelope->getDocuments()[0]->getRecipients()[0];
         self::assertFalse($recipient->isAutoSign());
         self::assertFalse($recipient->isSendSignedCopy());
+    }
+
+    public function testCreateEnvelopeForwardsBrandingRequestTextAndViewersAndParsesThemBack(): void
+    {
+        $body = '{"id":"env_1","status":"created","createdAt":"2026-01-01T00:00:00.000Z","brandingId":"brd_123","requestSubject":"Please sign {{documentName}}","requestNote":"Hi {{recipientName}},\nplease sign.","viewers":[{"email":"legal@example.com","name":"Legal Team"},{"email":"audit@example.com","name":"Audit","previewLink":"https://sign.pdfgate.com/preview/token"}],"documents":[{"sourceDocumentId":"doc_1","status":"pending","recipients":[{"email":"anna@example.com","status":"pending","fields":[]},{"email":"mark@example.com","status":"pending","requestSubject":"For you only","requestNote":"Mark, please countersign.","fields":[]}]}]}';
+        $transport = new RecordingTransport(new HttpResponse(201, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $envelope = $client->createEnvelope(array(
+            'requesterName' => 'John Doe',
+            'brandingId' => 'brd_123',
+            'requestSubject' => 'Please sign {{documentName}}',
+            'requestNote' => "Hi {{recipientName}},\nplease sign.",
+            'viewers' => array(
+                array('email' => 'legal@example.com', 'name' => 'Legal Team'),
+                array('email' => 'audit@example.com', 'name' => 'Audit'),
+            ),
+            'documents' => array(
+                array(
+                    'sourceDocumentId' => 'doc_1',
+                    'name' => 'Contract',
+                    'recipients' => array(
+                        array('email' => 'anna@example.com', 'name' => 'Anna Smith'),
+                        array(
+                            'email' => 'mark@example.com',
+                            'name' => 'Mark Jones',
+                            'requestSubject' => 'For you only',
+                            'requestNote' => 'Mark, please countersign.',
+                        ),
+                    ),
+                ),
+            ),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('/envelope', parse_url($request->getUrl(), PHP_URL_PATH));
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertSame('brd_123', $sent['brandingId']);
+        self::assertSame('Please sign {{documentName}}', $sent['requestSubject']);
+        self::assertSame("Hi {{recipientName}},\nplease sign.", $sent['requestNote']);
+        self::assertSame(
+            array(
+                array('email' => 'legal@example.com', 'name' => 'Legal Team'),
+                array('email' => 'audit@example.com', 'name' => 'Audit'),
+            ),
+            $sent['viewers']
+        );
+        $sentRecipients = $sent['documents'][0]['recipients'];
+        self::assertArrayNotHasKey('requestSubject', $sentRecipients[0]);
+        self::assertArrayNotHasKey('requestNote', $sentRecipients[0]);
+        self::assertSame('For you only', $sentRecipients[1]['requestSubject']);
+        self::assertSame('Mark, please countersign.', $sentRecipients[1]['requestNote']);
+
+        self::assertSame('brd_123', $envelope->getBrandingId());
+        self::assertSame('Please sign {{documentName}}', $envelope->getRequestSubject());
+        self::assertSame("Hi {{recipientName}},\nplease sign.", $envelope->getRequestNote());
+        $viewers = $envelope->getViewers();
+        self::assertCount(2, $viewers);
+        self::assertSame('legal@example.com', $viewers[0]->getEmail());
+        self::assertSame('Legal Team', $viewers[0]->getName());
+        self::assertNull($viewers[0]->getPreviewLink());
+        self::assertSame('https://sign.pdfgate.com/preview/token', $viewers[1]->getPreviewLink());
+        $recipients = $envelope->getDocuments()[0]->getRecipients();
+        self::assertNull($recipients[0]->getRequestSubject());
+        self::assertNull($recipients[0]->getRequestNote());
+        self::assertSame('For you only', $recipients[1]->getRequestSubject());
+        self::assertSame('Mark, please countersign.', $recipients[1]->getRequestNote());
+    }
+
+    public function testCreateEnvelopeSendsNullBrandingIdAsJsonNull(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulCreateEnvelopeResponseBodyWithoutMetadata()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createEnvelope(array(
+            'requesterName' => 'John Doe',
+            'brandingId' => null,
+            'documents' => array(
+                array(
+                    'sourceDocumentId' => 'doc_1',
+                    'name' => 'Contract',
+                    'recipients' => array(
+                        array('email' => 'anna@example.com', 'name' => 'Anna Smith'),
+                    ),
+                ),
+            ),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertArrayHasKey('brandingId', $sent);
+        self::assertNull($sent['brandingId']);
+        self::assertStringContainsString('"brandingId":null', (string) json_encode($sent));
+    }
+
+    public function testCreateEnvelopeLeavesBrandingIdOutWhenNotGiven(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulCreateEnvelopeResponseBodyWithoutMetadata()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $envelope = $client->createEnvelope(array(
+            'requesterName' => 'John Doe',
+            'documents' => array(
+                array(
+                    'sourceDocumentId' => 'doc_1',
+                    'name' => 'Contract',
+                    'recipients' => array(
+                        array('email' => 'anna@example.com', 'name' => 'Anna Smith'),
+                    ),
+                ),
+            ),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertArrayNotHasKey('brandingId', $sent);
+        self::assertArrayNotHasKey('requestSubject', $sent);
+        self::assertArrayNotHasKey('requestNote', $sent);
+        self::assertArrayNotHasKey('viewers', $sent);
+
+        self::assertNull($envelope->getBrandingId());
+        self::assertNull($envelope->getRequestSubject());
+        self::assertNull($envelope->getRequestNote());
+        self::assertSame(array(), $envelope->getViewers());
+    }
+
+    public function testGetEnvelopeRejectsViewersThatAreNotAnArray(): void
+    {
+        $body = '{"id":"env_1","status":"created","createdAt":"2026-01-01T00:00:00.000Z","viewers":"legal@example.com","documents":[]}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Expected "viewers" to be an array in envelope response.');
+
+        $client->getEnvelope('env_1');
+    }
+
+    public function testCreateBrandingSendsMultipartPartsAndParsesResponse(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulBrandingResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+        $logo = new \CURLFile(__FILE__, 'image/png', 'logo.png');
+
+        $branding = $client->createBranding(array(
+            'name' => 'Acme Corp',
+            'logo' => $logo,
+            'primaryColor' => '#0055d4',
+            'isDefault' => true,
+            'metadata' => array('brand' => 'acme', 'tier' => 2),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('https://api-sandbox.pdfgate.com/branding', $request->getUrl());
+        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+        self::assertNull($request->getJsonBody());
+        self::assertSame(
+            array(
+                'name' => 'Acme Corp',
+                'logo' => $logo,
+                'primaryColor' => '#0055d4',
+                'isDefault' => true,
+                'metadata' => '{"brand":"acme","tier":2}',
+            ),
+            $request->getMultipartBody()
+        );
+
+        self::assertInstanceOf(PdfGateBranding::class, $branding);
+        self::assertSame('brd_123', $branding->getId());
+        self::assertSame('Acme Corp', $branding->getName());
+        self::assertTrue($branding->isDefault());
+        self::assertSame('https://api.pdfgate.com/branding/logo/abc.png', $branding->getLogoUrl());
+        self::assertSame(240, $branding->getLogoWidth());
+        self::assertSame(60, $branding->getLogoHeight());
+        self::assertSame('#0055d4', $branding->getPrimaryColor());
+        self::assertSame(array('brand' => 'acme'), $branding->getMetadata());
+        self::assertSame('2026-12-24T10:00:00+00:00', $branding->getCreatedAt()->format(DATE_ATOM));
+        self::assertNotNull($branding->getUpdatedAt());
+        self::assertSame('2026-12-25T10:00:00+00:00', $branding->getUpdatedAt()->format(DATE_ATOM));
+    }
+
+    public function testCreateBrandingLeavesOptionalPartsOutAndAcceptsJpgLogo(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulBrandingResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+        $logo = new \CURLFile(__FILE__, 'image/jpeg', 'logo.jpg');
+
+        $branding = $client->createBranding(array(
+            'name' => 'Acme Corp',
+            'logo' => $logo,
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            array('name' => 'Acme Corp', 'logo' => $logo, 'metadata' => '{}'),
+            $request->getMultipartBody()
+        );
+        self::assertSame('image/jpeg', $logo->getMimeType());
+
+        self::assertFalse($branding->isDefault());
+        self::assertNull($branding->getPrimaryColor());
+        self::assertNull($branding->getMetadata());
+        self::assertNull($branding->getUpdatedAt());
+    }
+
+    public function testCreateBrandingRejectsResponseWithoutLogoUrl(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, '{"id":"brd_123","name":"Acme Corp","isDefault":false,"logoWidth":240,"logoHeight":60,"createdAt":"2026-12-24T10:00:00.000Z"}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Missing "logoUrl" in branding response.');
+
+        $client->createBranding(array(
+            'name' => 'Acme Corp',
+            'logo' => new \CURLFile(__FILE__, 'image/png', 'logo.png'),
+        ));
+    }
+
+    public function testListBrandingsUsesGetEndpointAndParsesBrandings(): void
+    {
+        $body = '{"brandings":[' . $this->successfulBrandingResponseBody() . ',' . $this->successfulBrandingResponseBodyWithoutOptionalFields() . ']}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $brandings = $client->listBrandings();
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('https://api-sandbox.pdfgate.com/brandings', $request->getUrl());
+        self::assertNull($request->getJsonBody());
+        self::assertNull($request->getMultipartBody());
+
+        self::assertCount(2, $brandings);
+        self::assertSame('brd_123', $brandings[0]->getId());
+        self::assertSame('brd_456', $brandings[1]->getId());
+        self::assertFalse($brandings[1]->isDefault());
+    }
+
+    public function testListBrandingsRejectsResponseWithoutBrandingsArray(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, '{"items":[]}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Expected "brandings" to be an array in list brandings response.');
+
+        $client->listBrandings();
+    }
+
+    public function testGetBrandingUsesGetEndpointAndEncodesPathSegment(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $branding = $client->getBranding('brd/123');
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/branding/brd%2F123', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame('brd_123', $branding->getId());
+    }
+
+    public function testGetBrandingRejectsEmptyBrandingId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Branding ID cannot be empty.');
+
+        $client->getBranding('  ');
+    }
+
+    public function testUpdateBrandingSendsJsonPatchWithOnlyTheGivenFields(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $branding = $client->updateBranding('brd_123', array(
+            'name' => 'Acme',
+            'isDefault' => false,
+            'metadata' => array('brand' => 'acme'),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('PATCH', $request->getMethod());
+        self::assertSame('/branding/brd_123', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertNull($request->getMultipartBody());
+        self::assertSame(
+            array('name' => 'Acme', 'isDefault' => false, 'metadata' => array('brand' => 'acme')),
+            $request->getJsonBody()
+        );
+        self::assertInstanceOf(PdfGateBranding::class, $branding);
+    }
+
+    public function testUpdateBrandingSendsNullPrimaryColorAsJsonNull(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $branding = $client->updateBranding('brd_456', array(
+            'primaryColor' => null,
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertNull($request->getMultipartBody());
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertSame(array('primaryColor' => null), $sent);
+        self::assertSame('{"primaryColor":null}', json_encode($sent));
+        self::assertNull($branding->getPrimaryColor());
+    }
+
+    public function testUpdateBrandingSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->updateBranding('brd_456', array(
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertNull($request->getMultipartBody());
+        self::assertSame('{"metadata":{}}', json_encode($request->getJsonBody()));
+    }
+
+    public function testUpdateBrandingWithLogoSendsMultipartPatchAndEmptyColourForNull(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+        $logo = new \CURLFile(__FILE__, 'image/png', 'new-logo.png');
+
+        $client->updateBranding('brd_456', array(
+            'logo' => $logo,
+            'name' => 'Acme',
+            'primaryColor' => null,
+            'metadata' => array('brand' => 'acme'),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('PATCH', $request->getMethod());
+        self::assertSame('/branding/brd_456', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertNull($request->getJsonBody());
+        self::assertSame(
+            array(
+                'logo' => $logo,
+                'name' => 'Acme',
+                'primaryColor' => '',
+                'metadata' => '{"brand":"acme"}',
+            ),
+            $request->getMultipartBody()
+        );
+    }
+
+    public function testUpdateBrandingWithLogoLeavesColourOutWhenNotGiven(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+        $logo = new \CURLFile(__FILE__, 'image/png', 'new-logo.png');
+
+        $client->updateBranding('brd_123', array('logo' => $logo));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(array('logo' => $logo), $request->getMultipartBody());
+    }
+
+    public function testUpdateBrandingRejectsEmptyBrandingId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Branding ID cannot be empty.');
+
+        $client->updateBranding('', array('name' => 'Acme'));
+    }
+
+    public function testDeleteBrandingSendsDeleteRequestWithoutBody(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(204, ''));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->deleteBranding('brd_123');
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('DELETE', $request->getMethod());
+        self::assertSame('/branding/brd_123', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+        self::assertNull($request->getJsonBody());
+        self::assertNull($request->getMultipartBody());
+    }
+
+    public function testDeleteBrandingRejectsEmptyBrandingId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(204, ''));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Branding ID cannot be empty.');
+
+        $client->deleteBranding('');
+    }
+
+    private function successfulBrandingResponseBody(): string
+    {
+        return '{"id":"brd_123","name":"Acme Corp","isDefault":true,"logoUrl":"https://api.pdfgate.com/branding/logo/abc.png","logoWidth":240,"logoHeight":60,"primaryColor":"#0055d4","metadata":{"brand":"acme"},"createdAt":"2026-12-24T10:00:00.000Z","updatedAt":"2026-12-25T10:00:00.000Z"}';
+    }
+
+    private function successfulBrandingResponseBodyWithoutOptionalFields(): string
+    {
+        return '{"id":"brd_456","name":"Acme Corp","isDefault":false,"logoUrl":"https://api.pdfgate.com/branding/logo/def.jpg","logoWidth":120,"logoHeight":120,"createdAt":"2026-12-24T10:00:00.000Z"}';
     }
 
     private function successfulAddFormFieldsResponseBody(): string

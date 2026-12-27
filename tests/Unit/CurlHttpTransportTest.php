@@ -129,6 +129,60 @@ final class CurlHttpTransportTest extends TestCase
         self::assertSame('false', $curl->postFields['metadata[flags][first]']);
     }
 
+    public function testSendEncodesNullJsonValueAsJsonNull(): void
+    {
+        $curl = new FakeCurlClient();
+        $curl->execResult = '{}';
+        $curl->infoResult = 200;
+
+        $transport = new CurlHttpTransport($curl);
+
+        $transport->send(
+            HttpRequest::makePostJson(
+                'https://api.pdfgate.com/envelope',
+                array('Authorization' => 'Bearer x'),
+                array('requesterName' => 'John Doe', 'brandingId' => null)
+            )
+        );
+
+        self::assertSame('{"requesterName":"John Doe","brandingId":null}', $curl->postFields);
+    }
+
+    public function testSendSupportsPatchMultipartAndKeepsEmptyValues(): void
+    {
+        $curl = new FakeCurlClient();
+        $curl->execResult = '{}';
+        $curl->infoResult = 200;
+
+        $transport = new CurlHttpTransport($curl);
+        $logo = new \CURLFile('/tmp/logo.png', 'image/png', 'logo.png');
+
+        $transport->send(
+            HttpRequest::makePatchMultipart(
+                'https://api.pdfgate.com/branding/brd_123',
+                array('Authorization' => 'Bearer x'),
+                array(
+                    'logo' => $logo,
+                    'primaryColor' => '',
+                    'isDefault' => false,
+                    'metadata' => '{"brand":"acme"}',
+                )
+            )
+        );
+
+        self::assertSame('PATCH', $curl->setOptArrayOptions[CURLOPT_CUSTOMREQUEST]);
+        self::assertSame(
+            array(
+                'logo' => $logo,
+                'primaryColor' => '',
+                'isDefault' => 'false',
+                'metadata' => '{"brand":"acme"}',
+            ),
+            $curl->postFields
+        );
+        self::assertNotContains('Content-Type: application/json', $curl->setOptArrayOptions[CURLOPT_HTTPHEADER]);
+    }
+
     public function testSendSupportsGetRequestWithoutBody(): void
     {
         $curl = new FakeCurlClient();

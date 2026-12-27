@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `getAuditLogDocumentId()` on `EnvelopeDocumentResponse`, the audit log document created when a document completes.
 - `changeEnvelopeRecipient()` to replace an envelope recipient who has not signed with another recipient, on all documents or on the documents given in `documentIds`.
 - `ENVELOPE_RECIPIENT_CHANGED` webhook event type, fired for each document a recipient is changed on.
+- Branding: `createBranding()`, `listBrandings()`, `getBranding()`, `updateBranding()` and `deleteBranding()`, plus the `PdfGateBranding` DTO. A branding is a logo and an optional colour shown in the signing emails, on the signing page and in the audit log.
+- `brandingId` on the create envelope payload and `getBrandingId()` on `PdfGateEnvelope`. A `brandingId` of `null` creates an envelope with no branding.
+- `requestSubject` and `requestNote` on the create envelope payload and on envelope creation recipients, to set the subject and the message of the signature request email; `getRequestSubject()` and `getRequestNote()` on `PdfGateEnvelope` and `EnvelopeRecipientResponse`.
+- `viewers` on the create envelope payload, plus `getViewers()` on `PdfGateEnvelope` and the `EnvelopeViewerResponse` DTO. Viewers do not sign and get a link to the signed documents and their audit logs.
+
+### Fixed
+
+- `updateRecipient()` and `updateBranding()` send an empty `metadata` array as an empty JSON object, so `'metadata' => array()` clears the stored metadata and is no longer refused.
 
 ## [1.0.0] - 2026-08-03
 
