@@ -44,10 +44,23 @@ class PdfGateEnvelope
     /** @var string|null */
     private $voidReason;
 
+    /** @var string|null */
+    private $brandingId;
+
+    /** @var string|null */
+    private $requestSubject;
+
+    /** @var string|null */
+    private $requestNote;
+
+    /** @var list<EnvelopeViewerResponse> */
+    private $viewers;
+
     /**
      * @param list<EnvelopeDocumentResponse> $documents
      * @param array<string,mixed>|null $metadata
      * @param string $status One of the EnvelopeStatus constants.
+     * @param list<EnvelopeViewerResponse> $viewers
      */
     public function __construct(
         string $id,
@@ -59,7 +72,11 @@ class PdfGateEnvelope
         ?array $metadata = null,
         ?DateTimeImmutable $expiresAt = null,
         ?DateTimeImmutable $voidedAt = null,
-        ?string $voidReason = null
+        ?string $voidReason = null,
+        ?string $brandingId = null,
+        ?string $requestSubject = null,
+        ?string $requestNote = null,
+        array $viewers = array()
     ) {
         $this->id = $id;
         $this->status = $status;
@@ -71,6 +88,10 @@ class PdfGateEnvelope
         $this->expiresAt = $expiresAt;
         $this->voidedAt = $voidedAt;
         $this->voidReason = $voidReason;
+        $this->brandingId = $brandingId;
+        $this->requestSubject = $requestSubject;
+        $this->requestNote = $requestNote;
+        $this->viewers = $viewers;
     }
 
     /**
@@ -103,6 +124,21 @@ class PdfGateEnvelope
             throw new TransportException('Expected "metadata" to be an object in envelope response.');
         }
 
+        $viewers = array();
+        if (array_key_exists('viewers', $payload) && $payload['viewers'] !== null) {
+            if (!is_array($payload['viewers'])) {
+                throw new TransportException('Expected "viewers" to be an array in envelope response.');
+            }
+
+            foreach ($payload['viewers'] as $viewerPayload) {
+                if (!is_array($viewerPayload)) {
+                    throw new TransportException('Expected each envelope viewer response to be an object.');
+                }
+
+                $viewers[] = EnvelopeViewerResponse::fromArray($viewerPayload);
+            }
+        }
+
         return new self(
             (string) $payload['id'],
             (string) $payload['status'],
@@ -115,7 +151,17 @@ class PdfGateEnvelope
             self::parseOptionalDate($payload, 'voidedAt'),
             array_key_exists('voidReason', $payload) && $payload['voidReason'] !== null
                 ? (string) $payload['voidReason']
-                : null
+                : null,
+            array_key_exists('brandingId', $payload) && $payload['brandingId'] !== null
+                ? (string) $payload['brandingId']
+                : null,
+            array_key_exists('requestSubject', $payload) && $payload['requestSubject'] !== null
+                ? (string) $payload['requestSubject']
+                : null,
+            array_key_exists('requestNote', $payload) && $payload['requestNote'] !== null
+                ? (string) $payload['requestNote']
+                : null,
+            $viewers
         );
     }
 
@@ -179,6 +225,41 @@ class PdfGateEnvelope
     public function getVoidReason(): ?string
     {
         return $this->voidReason;
+    }
+
+    /**
+     * ID of the branding the envelope uses, or null when it has no branding.
+     */
+    public function getBrandingId(): ?string
+    {
+        return $this->brandingId;
+    }
+
+    /**
+     * Subject of the signature request email set on the envelope.
+     */
+    public function getRequestSubject(): ?string
+    {
+        return $this->requestSubject;
+    }
+
+    /**
+     * Message of the signature request email set on the envelope.
+     */
+    public function getRequestNote(): ?string
+    {
+        return $this->requestNote;
+    }
+
+    /**
+     * People who do not sign and get a link to the signed documents. Empty
+     * when the envelope has no viewers.
+     *
+     * @return list<EnvelopeViewerResponse>
+     */
+    public function getViewers(): array
+    {
+        return $this->viewers;
     }
 
     /**

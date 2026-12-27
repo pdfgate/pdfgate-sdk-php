@@ -58,6 +58,44 @@ $envelope = $client->createEnvelope([
 ]);
 ```
 
+## Set the Email Subject and Message, and Add Viewers
+
+`createEnvelope()` takes `requestSubject` and `requestNote` for the signature request email, and `viewers`. Set `requestSubject` and `requestNote` on the envelope for every recipient, or on a recipient for that recipient only. A value on a recipient overrides the envelope's value and the default subject or text. The reminder emails use the same subject with `Reminder:` in front, and the same message.
+
+```php
+$envelope = $client->createEnvelope([
+    'requesterName' => 'John Doe',
+    'requestSubject' => 'Please sign {{documentName}}',
+    'requestNote' => "Hi {{recipientName}},\n{{requesterName}} asks you to sign before Friday.",
+    'viewers' => [
+        ['email' => 'legal@example.com', 'name' => 'Legal Team'],
+    ],
+    'documents' => [
+        [
+            'sourceDocumentId' => '6642381c5c61',
+            'name' => 'Employment Agreement',
+            'recipients' => [
+                ['email' => 'anna@example.com', 'name' => 'Anna Smith'],
+                [
+                    'email' => 'mark@example.com',
+                    'name' => 'Mark Jones',
+                    'requestSubject' => 'Your countersignature is needed',
+                    'requestNote' => 'Mark, please countersign after Anna.',
+                ],
+            ],
+        ],
+    ],
+]);
+
+foreach ($envelope->getViewers() as $viewer) {
+    echo $viewer->getEmail();
+}
+```
+
+- `requestSubject` is one line of up to 200 characters. `requestNote` is plain text of up to 2,000 characters and keeps its line breaks.
+- The placeholders `{{documentName}}`, `{{recipientName}}` and `{{requesterName}}` are replaced with the real values when the email is sent. Any other placeholder is refused.
+- `viewers` are up to 10 people who do not sign. Each viewer gets an email when a document of the envelope is completed, with a link to the signed documents and their audit logs. A viewer cannot be a recipient of the envelope, and viewers cannot be changed after the envelope is created. The link is returned by `getPreviewLink()` on each viewer once a document is completed.
+
 ## Send Envelope
 
 `sendEnvelope()` emails each recipient a secure signing link. Links stay valid until the envelope expires (30 days after creation by default, configurable with `expiresInDays` or the account's signing settings) and recipients must complete OTP verification before entering the signing flow. Embedded recipients receive no email; create their signing links with `createEmbedLink()` after sending.
@@ -124,6 +162,73 @@ echo $envelope->getDocuments()[0]->getRecipients()[0]->getRecipientId();
 ```
 
 Without `documentIds` the change applies to every document of the envelope that the recipient has not signed. The change applies to all of the documents or to none. An embedded recipient stays embedded, and embed links created before the change stop working, so always create a new link with `createEmbedLink()` and the `recipientId` of the new recipient. Each changed document triggers the `envelope.recipient.changed` webhook event (`WebhookEventType::ENVELOPE_RECIPIENT_CHANGED`) with `sourceDocumentId`, `newRecipientId` and `previousRecipientId`.
+
+## Create Branding
+
+`createBranding()` creates a branding. A branding is a logo and an optional colour. An envelope with a branding shows them in its signing emails, on its signing page and in its audit log, in place of the PDFGate logo and colours. The request is sent as `multipart/form-data` with the logo as a `CURLFile`.
+
+```php
+$branding = $client->createBranding([
+    'name' => 'Acme Corp',
+    'logo' => new \CURLFile('/path/to/logo.png', 'image/png', 'logo.png'),
+    'primaryColor' => '#0055d4', // optional
+    'isDefault' => true, // optional
+    'metadata' => ['brand' => 'acme'], // optional
+]);
+
+$envelope = $client->createEnvelope([
+    'requesterName' => 'John Doe',
+    'brandingId' => $branding->getId(),
+    'documents' => [
+        [
+            'sourceDocumentId' => '6642381c5c61',
+            'name' => 'Employment Agreement',
+            'recipients' => [
+                ['email' => 'anna@example.com', 'name' => 'Anna Smith'],
+            ],
+        ],
+    ],
+]);
+```
+
+- The logo must be a PNG or JPG file of 200 KB or less. Its width and its height can be up to 2000 pixels each.
+- `primaryColor` is a hex value such as `#0055d4` and must be dark enough for white text.
+- The default branding is used for every envelope that is created without a `brandingId`. Pass `'brandingId' => null` to create an envelope with no branding.
+
+## List Brandings
+
+`listBrandings()` returns the brandings of the account, newest first.
+
+```php
+$brandings = $client->listBrandings();
+```
+
+## Get Branding
+
+`getBranding()` retrieves a branding by ID.
+
+```php
+$branding = $client->getBranding('6a1b2c3d4e5f6a7b8c9d0e1f');
+```
+
+## Update Branding
+
+`updateBranding()` changes only the fields you pass. Pass a new `logo` to replace the image. A `primaryColor` of `null` removes the colour, and a given `metadata` replaces the stored metadata as a whole. A change applies to every envelope that uses the branding, including envelopes that were already sent. The address of a replaced logo keeps working. The ending of `logoUrl` follows the file type, so it changes when a PNG is replaced with a JPG. The new image can take up to 10 minutes to appear.
+
+```php
+$updated = $client->updateBranding('6a1b2c3d4e5f6a7b8c9d0e1f', [
+    'name' => 'Acme',
+    'primaryColor' => null, // removes the colour
+]);
+```
+
+## Delete Branding
+
+`deleteBranding()` deletes a branding. Envelopes that used it show the PDFGate logo and colours again.
+
+```php
+$client->deleteBranding('6a1b2c3d4e5f6a7b8c9d0e1f');
+```
 
 ## Create Recipient
 

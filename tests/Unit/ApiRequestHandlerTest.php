@@ -100,6 +100,174 @@ final class ApiRequestHandlerTest extends TestCase
         self::assertArrayNotHasKey('role', $transport->lastRequest->getJsonBody()['documents'][0]['recipients'][0]);
     }
 
+    public function testPostJsonKeepsNullOfNullableKeysAndOmitsOtherNulls(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"env_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->postJson(
+            '/envelope',
+            array(
+                'requesterName' => 'John Doe',
+                'brandingId' => null,
+                'metadata' => null,
+            ),
+            array('brandingId')
+        );
+
+        $body = $transport->lastRequest->getJsonBody();
+        self::assertNotNull($body);
+        self::assertArrayHasKey('brandingId', $body);
+        self::assertNull($body['brandingId']);
+        self::assertArrayNotHasKey('metadata', $body);
+        self::assertSame('John Doe', $body['requesterName']);
+    }
+
+    public function testPostJsonLeavesNullableKeyOutWhenNotGiven(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"env_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->postJson('/envelope', array('requesterName' => 'John Doe'), array('brandingId'));
+
+        self::assertSame(array('requesterName' => 'John Doe'), $transport->lastRequest->getJsonBody());
+    }
+
+    public function testPostJsonKeepsValueOfNullableKeyWhenNotNull(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"env_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->postJson('/envelope', array('brandingId' => 'brd_123'), array('brandingId'));
+
+        self::assertSame(array('brandingId' => 'brd_123'), $transport->lastRequest->getJsonBody());
+    }
+
+    public function testPatchJsonKeepsNullOfNullableKeysAndOmitsOtherNulls(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"brd_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->patchJson(
+            '/branding/brd_123',
+            array(
+                'name' => null,
+                'primaryColor' => null,
+            ),
+            array('primaryColor')
+        );
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('PATCH', $request->getMethod());
+        self::assertSame(array('primaryColor' => null), $request->getJsonBody());
+    }
+
+    public function testPatchJsonSendsEmptyArrayOfObjectKeysAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"brd_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->patchJson(
+            '/branding/brd_123',
+            array(
+                'metadata' => array(),
+                'documentIds' => array(),
+            ),
+            array(),
+            array('metadata')
+        );
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('{"metadata":{},"documentIds":[]}', json_encode($request->getJsonBody()));
+    }
+
+    public function testPatchJsonLeavesAFilledArrayOfObjectKeysAsItIs(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"brd_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->patchJson(
+            '/branding/brd_123',
+            array('metadata' => array('team' => 'legal')),
+            array(),
+            array('metadata')
+        );
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(array('metadata' => array('team' => 'legal')), $request->getJsonBody());
+    }
+
+    public function testPatchMultipartSendsMultipartPayloadAndAuthHeader(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"brd_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+        $logo = new \CURLFile(__FILE__, 'image/png', 'logo.png');
+
+        $result = $handler->patchMultipart('/branding/brd_123', array(
+            'logo' => $logo,
+            'name' => null,
+            'primaryColor' => '',
+            'isDefault' => false,
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('PATCH', $request->getMethod());
+        self::assertSame('https://api.pdfgate.com/branding/brd_123', $request->getUrl());
+        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+        self::assertNull($request->getJsonBody());
+        self::assertSame(
+            array('logo' => $logo, 'primaryColor' => '', 'isDefault' => false),
+            $request->getMultipartBody()
+        );
+        self::assertSame(60, $request->getTimeout());
+        self::assertSame('brd_123', $result['id']);
+    }
+
+    public function testPatchMultipartThrowsApiExceptionOnNonSuccessStatusCode(): void
+    {
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            new StaticResponseTransport(new HttpResponse(404, '{"message":"not found"}'))
+        );
+
+        $this->expectException(ApiException::class);
+
+        $handler->patchMultipart('/branding/brd_missing', array('name' => 'Acme'));
+    }
+
     public function testPostJsonResponseThrowsApiExceptionOnNonSuccessStatusCode(): void
     {
         $handler = new ApiRequestHandler(

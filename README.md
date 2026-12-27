@@ -13,6 +13,7 @@ PDFGate lets you generate, process, and secure PDFs via a simple API:
 - Embedded signing inside your own application
 - Store and reuse recipients across envelopes
 - Automatic signing with a recipient's stored signature
+- Your own logo and colour, email subject and message, and viewers on envelopes
 - Flatten (all or specific fields), compress, watermark, protect PDFs
 - Extract PDF form data
 - Delete stored documents
@@ -109,6 +110,44 @@ if ($envelope->getStatus() === EnvelopeStatus::CREATED) {
     echo $envelope->getId();
 }
 ```
+
+### Set the Email Subject and Message, and Add Viewers
+
+The signature request email can carry your own subject and message. Set `requestSubject` and `requestNote` on the envelope for every recipient, or on a recipient for that recipient only. A value on a recipient overrides the envelope's value and the default subject or text. The reminder emails use the same subject with `Reminder:` in front, and the same message.
+
+```php
+$envelope = $client->createEnvelope([
+    'requesterName' => 'John Doe',
+    'requestSubject' => 'Please sign {{documentName}}',
+    'requestNote' => "Hi {{recipientName}},\n{{requesterName}} asks you to sign before Friday.",
+    'viewers' => [
+        ['email' => 'legal@example.com', 'name' => 'Legal Team'],
+    ],
+    'documents' => [
+        [
+            'sourceDocumentId' => '6642381c5c61',
+            'name' => 'Employment Agreement',
+            'recipients' => [
+                ['email' => 'anna@example.com', 'name' => 'Anna Smith'],
+                [
+                    'email' => 'mark@example.com',
+                    'name' => 'Mark Jones',
+                    'requestSubject' => 'Your countersignature is needed',
+                    'requestNote' => 'Mark, please countersign after Anna.',
+                ],
+            ],
+        ],
+    ],
+]);
+
+foreach ($envelope->getViewers() as $viewer) {
+    echo $viewer->getEmail();
+}
+```
+
+- `requestSubject` is one line of up to 200 characters. `requestNote` is plain text of up to 2,000 characters and keeps its line breaks.
+- The placeholders `{{documentName}}`, `{{recipientName}}` and `{{requesterName}}` are replaced with the real values when the email is sent. Any other placeholder is refused.
+- `viewers` are up to 10 people who do not sign. Each viewer gets an email when a document of the envelope is completed, with a link to the signed documents and their audit logs. A viewer cannot be a recipient of the envelope, and viewers cannot be changed after the envelope is created. The link is returned by `getPreviewLink()` on each viewer once a document is completed.
 
 ### Send Envelope
 
@@ -215,6 +254,50 @@ echo $envelope->getDocuments()[0]->getRecipients()[0]->getRecipientId();
 ```
 
 Without `documentIds` the change applies to every document of the envelope that the recipient has not signed. The change applies to all of the documents or to none. An embedded recipient stays embedded, and embed links created before the change stop working, so always create a new link with `createEmbedLink()` and the `recipientId` of the new recipient. Each changed document triggers the `envelope.recipient.changed` webhook event (`WebhookEventType::ENVELOPE_RECIPIENT_CHANGED`) with `sourceDocumentId`, `newRecipientId` and `previousRecipientId`.
+
+### Branding
+
+A branding is a logo and an optional colour. An envelope with a branding shows them in its signing emails, on its signing page and in its audit log, in place of the PDFGate logo and colours.
+
+```php
+$branding = $client->createBranding([
+    'name' => 'Acme Corp',
+    'logo' => new \CURLFile('/path/to/logo.png', 'image/png', 'logo.png'),
+    'primaryColor' => '#0055d4', // optional
+    'isDefault' => true, // optional
+    'metadata' => ['brand' => 'acme'], // optional
+]);
+
+$envelope = $client->createEnvelope([
+    'requesterName' => 'John Doe',
+    'brandingId' => $branding->getId(),
+    'documents' => [
+        [
+            'sourceDocumentId' => '6642381c5c61',
+            'name' => 'Employment Agreement',
+            'recipients' => [
+                ['email' => 'anna@example.com', 'name' => 'Anna Smith'],
+            ],
+        ],
+    ],
+]);
+
+$brandings = $client->listBrandings();
+$fetched = $client->getBranding($branding->getId());
+
+// Only the fields you pass change. Pass a new `logo` to replace the image.
+$updated = $client->updateBranding($branding->getId(), [
+    'name' => 'Acme',
+    'primaryColor' => null, // removes the colour
+]);
+
+$client->deleteBranding($branding->getId());
+```
+
+- The logo must be a PNG or JPG file of 200 KB or less. Its width and its height can be up to 2000 pixels each.
+- `primaryColor` is a hex value such as `#0055d4` and must be dark enough for white text.
+- The default branding is used for every envelope that is created without a `brandingId`. Pass `'brandingId' => null` to create an envelope with no branding.
+- A change to a branding applies to every envelope that uses it, including envelopes that were already sent. The address of a replaced logo keeps working. The ending of `logoUrl` follows the file type, so it changes when a PNG is replaced with a JPG. The new image can take up to 10 minutes to appear. When a branding is deleted, those envelopes show the PDFGate logo and colours again.
 
 ### Manage Recipients
 
@@ -369,7 +452,7 @@ $fetched = $client->getWebhook($webhook->getId());
 $client->deleteWebhook($webhook->getId());
 ```
 
-For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
+For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createBranding`, `listBrandings`, `getBranding`, `updateBranding`, `deleteBranding`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
 
 To download generated files, enable **Save files for one month** in PDFGate Dashboard settings.
 

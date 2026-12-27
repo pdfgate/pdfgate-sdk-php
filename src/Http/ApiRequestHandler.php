@@ -50,11 +50,12 @@ class ApiRequestHandler
      *
      * @param string $path Endpoint path.
      * @param array<string,mixed> $payload Request body payload.
+     * @param list<string> $nullableKeys Top-level keys that are sent as JSON null when their value is null.
      * @return array<string,mixed>
      */
-    public function postJson(string $path, array $payload): array
+    public function postJson(string $path, array $payload, array $nullableKeys = array()): array
     {
-        $payload = $this->normalizeArray($payload);
+        $payload = $this->keepNullableKeys($payload, $this->normalizeArray($payload), $nullableKeys);
         $url = (new UrlBuilder())
             ->withDomain($this->baseUrl)
             ->withPath($path)
@@ -102,16 +103,49 @@ class ApiRequestHandler
      *
      * @param string $path Endpoint path.
      * @param array<string,mixed> $payload Request body payload.
+     * @param list<string> $nullableKeys Top-level keys that are sent as JSON null when their value is null.
+     * @param list<string> $objectKeys Top-level keys that are sent as an empty JSON object when their value is an empty array.
      * @return array<string,mixed>
      */
-    public function patchJson(string $path, array $payload): array
+    public function patchJson(
+        string $path,
+        array $payload,
+        array $nullableKeys = array(),
+        array $objectKeys = array()
+    ): array {
+        $payload = $this->keepNullableKeys($payload, $this->normalizeArray($payload), $nullableKeys);
+        $payload = $this->keepEmptyObjects($payload, $objectKeys);
+        $url = (new UrlBuilder())
+            ->withDomain($this->baseUrl)
+            ->withPath($path)
+            ->build();
+        $request = HttpRequest::makePatchJson(
+            $url,
+            $this->authHeaders(),
+            $payload,
+            $this->resolveTimeoutForPath($path)
+        );
+
+        $response = $this->send($request);
+
+        return $this->decodeJsonResponse($response->body);
+    }
+
+    /**
+     * Sends a multipart/form-data PATCH request and parses a JSON response.
+     *
+     * @param string $path Endpoint path.
+     * @param array<string,mixed> $payload multipart/form-data payload.
+     * @return array<string,mixed>
+     */
+    public function patchMultipart(string $path, array $payload): array
     {
         $payload = $this->normalizeArray($payload);
         $url = (new UrlBuilder())
             ->withDomain($this->baseUrl)
             ->withPath($path)
             ->build();
-        $request = HttpRequest::makePatchJson(
+        $request = HttpRequest::makePatchMultipart(
             $url,
             $this->authHeaders(),
             $payload,
@@ -308,6 +342,45 @@ class ApiRequestHandler
             }
 
             $normalized[$key] = $value;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Puts back the null value of the given top-level keys, which
+     * normalizeArray() drops, so the API receives JSON null for them.
+     *
+     * @param array<string,mixed> $payload
+     * @param array<string,mixed> $normalized
+     * @param list<string> $nullableKeys
+     * @return array<string,mixed>
+     */
+    private function keepNullableKeys(array $payload, array $normalized, array $nullableKeys): array
+    {
+        foreach ($nullableKeys as $key) {
+            if (array_key_exists($key, $payload) && $payload[$key] === null) {
+                $normalized[$key] = null;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Turns the empty array of the given top-level keys into an empty object,
+     * so the API receives {} for them and not [].
+     *
+     * @param array<string,mixed> $normalized
+     * @param list<string> $objectKeys
+     * @return array<string,mixed>
+     */
+    private function keepEmptyObjects(array $normalized, array $objectKeys): array
+    {
+        foreach ($objectKeys as $key) {
+            if (array_key_exists($key, $normalized) && $normalized[$key] === array()) {
+                $normalized[$key] = new \stdClass();
+            }
         }
 
         return $normalized;

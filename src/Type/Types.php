@@ -160,18 +160,28 @@ namespace PdfGate\Type;
  *   embedded?: bool,
  *   signingOrder?: int,
  *   autoSign?: bool,
- *   sendSignedCopy?: bool
+ *   sendSignedCopy?: bool,
+ *   requestSubject?: string,
+ *   requestNote?: string
  * }
  * @phpstan-type EnvelopeDocumentPayload array{
  *   sourceDocumentId: string,
  *   name: string,
  *   recipients: list<EnvelopeRecipientPayload>
  * }
+ * @phpstan-type EnvelopeViewerPayload array{
+ *   email: string,
+ *   name: string
+ * }
  * @phpstan-type CreateEnvelopeRequestPayload array{
  *   documents: list<EnvelopeDocumentPayload>,
  *   requesterName: string,
  *   metadata?: array<string,mixed>,
- *   expiresInDays?: int
+ *   expiresInDays?: int,
+ *   brandingId?: string|null,
+ *   requestSubject?: string,
+ *   requestNote?: string,
+ *   viewers?: list<EnvelopeViewerPayload>
  * }
  * @phpstan-type CreateEmbedLinkRequestPayload array{
  *   documentId: string,
@@ -190,6 +200,20 @@ namespace PdfGate\Type;
  * }
  * @phpstan-type UpdateRecipientRequestPayload array{
  *   name?: string,
+ *   metadata?: array<string,mixed>
+ * }
+ * @phpstan-type CreateBrandingRequestPayload array{
+ *   name: string,
+ *   logo: \CURLFile,
+ *   primaryColor?: string,
+ *   isDefault?: bool,
+ *   metadata?: array<string,mixed>
+ * }
+ * @phpstan-type UpdateBrandingRequestPayload array{
+ *   name?: string,
+ *   logo?: \CURLFile,
+ *   primaryColor?: string|null,
+ *   isDefault?: bool,
  *   metadata?: array<string,mixed>
  * }
  */
