@@ -141,6 +141,42 @@ final class ApiRequestHandlerTest extends TestCase
         self::assertSame(array('requesterName' => 'John Doe'), $transport->lastRequest->getJsonBody());
     }
 
+    public function testPostJsonSendsEmptyArrayOfObjectKeyAsEmptyJsonObject(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"rec_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->postJson('/recipient', array('name' => 'Anna Smith', 'metadata' => array()), array(), array('metadata'));
+
+        self::assertSame('{"name":"Anna Smith","metadata":{}}', json_encode($transport->lastRequest->getJsonBody()));
+    }
+
+    public function testPostJsonKeepsFilledValueOfObjectKeyAndEmptyArrayOfOtherKeys(): void
+    {
+        $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"env_123"}'));
+        $handler = new ApiRequestHandler(
+            'https://api.pdfgate.com',
+            'test_key_123',
+            $transport
+        );
+
+        $handler->postJson(
+            '/envelope',
+            array('documents' => array(), 'metadata' => array('orderId' => 'ord_1')),
+            array(),
+            array('metadata')
+        );
+
+        self::assertSame(
+            '{"documents":[],"metadata":{"orderId":"ord_1"}}',
+            json_encode($transport->lastRequest->getJsonBody())
+        );
+    }
+
     public function testPostJsonKeepsValueOfNullableKeyWhenNotNull(): void
     {
         $transport = new RecordingResponseTransport(new HttpResponse(200, '{"id":"env_123"}'));

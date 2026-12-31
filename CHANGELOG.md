@@ -33,10 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `brandingId` on the create envelope payload and `getBrandingId()` on `PdfGateEnvelope`. A `brandingId` of `null` creates an envelope with no branding.
 - `requestSubject` and `requestNote` on the create envelope payload and on envelope creation recipients, to set the subject and the message of the signature request email; `getRequestSubject()` and `getRequestNote()` on `PdfGateEnvelope` and `EnvelopeRecipientResponse`.
 - `viewers` on the create envelope payload, plus `getViewers()` on `PdfGateEnvelope` and the `EnvelopeViewerResponse` DTO. Viewers do not sign and get a link to the signed documents and their audit logs.
+- Signing templates: `createSigningTemplate()`, `listSigningTemplates()`, `getSigningTemplate()`, `updateSigningTemplate()`, `deleteSigningTemplate()` and `createSigningTemplateEnvelope()`, plus the `PdfGateSigningTemplate`, `SigningTemplateDocumentResponse`, `SigningTemplateRoleResponse`, `SigningTemplateFieldResponse`, `SigningTemplateFieldOptionResponse`, `ListSigningTemplatesResponse` and `SigningTemplatePagination` DTOs. A signing template holds one or more documents with their fillable fields and roles, and is sent for signing more than once.
+- `getTemplate()` on `PdfGateEnvelope` and the `EnvelopeTemplateResponse` DTO, with the ID and the version of the signing template an envelope was created from. It is `null` on an envelope that was not created from a signing template.
 
 ### Fixed
 
 - `updateRecipient()` and `updateBranding()` send an empty `metadata` array as an empty JSON object, so `'metadata' => array()` clears the stored metadata and is no longer refused.
+- `createEnvelope()` and `createRecipient()` send an empty `metadata` array as an empty JSON object, so `'metadata' => array()` is no longer refused.
+- `generatePdf()`, `flattenPdf()`, `compressPdf()`, `protectPdf()`, `addFormFields()` and `uploadFile()` with a `url` do the same for an empty `metadata` array.
 
 ## [1.0.0] - 2026-08-03
 

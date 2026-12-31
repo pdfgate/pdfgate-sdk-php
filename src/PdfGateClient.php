@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace PdfGate;
 
 use PdfGate\Dto\EmbedLinkResponse;
+use PdfGate\Dto\ListSigningTemplatesResponse;
 use PdfGate\Dto\PdfGateBranding;
 use PdfGate\Dto\PdfGateEnvelope;
 use PdfGate\Dto\PdfGateDocumentMetadata;
 use PdfGate\Dto\PdfGateRecipient;
+use PdfGate\Dto\PdfGateSigningTemplate;
 use PdfGate\Dto\WebhookResponse;
 use PdfGate\Exception\InvalidArgumentException;
 use PdfGate\Exception\InvalidConfigurationException;
@@ -37,6 +39,10 @@ use PdfGate\Http\HttpTransportInterface;
  * @phpstan-import-type CreateWebhookRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateBrandingRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type UpdateBrandingRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type CreateSigningTemplateRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type ListSigningTemplatesQueryPayload from \PdfGate\Type\Types
+ * @phpstan-import-type UpdateSigningTemplateRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type CreateSigningTemplateEnvelopeRequestPayload from \PdfGate\Type\Types
  */
 class PdfGateClient
 {
@@ -91,7 +97,7 @@ class PdfGateClient
     {
         $request['jsonResponse'] = true;
 
-        $response = $this->requestHandler->postJson('/v1/generate/pdf', $request);
+        $response = $this->requestHandler->postJson('/v1/generate/pdf', $request, array(), array('metadata'));
 
         return PdfGateDocumentMetadata::fromArray($response);
     }
@@ -111,7 +117,7 @@ class PdfGateClient
             return PdfGateDocumentMetadata::fromArray($response);
         }
 
-        $response = $this->requestHandler->postJson('/upload', $request);
+        $response = $this->requestHandler->postJson('/upload', $request, array(), array('metadata'));
 
         return PdfGateDocumentMetadata::fromArray($response);
     }
@@ -126,7 +132,7 @@ class PdfGateClient
     {
         $request['jsonResponse'] = true;
 
-        $response = $this->requestHandler->postJson('/forms/flatten', $request);
+        $response = $this->requestHandler->postJson('/forms/flatten', $request, array(), array('metadata'));
 
         return PdfGateDocumentMetadata::fromArray($response);
     }
@@ -141,7 +147,7 @@ class PdfGateClient
     {
         $request['jsonResponse'] = true;
 
-        $response = $this->requestHandler->postJson('/forms/fields', $request);
+        $response = $this->requestHandler->postJson('/forms/fields', $request, array(), array('metadata'));
 
         return PdfGateDocumentMetadata::fromArray($response);
     }
@@ -156,7 +162,7 @@ class PdfGateClient
     {
         $request['jsonResponse'] = true;
 
-        $response = $this->requestHandler->postJson('/compress/pdf', $request);
+        $response = $this->requestHandler->postJson('/compress/pdf', $request, array(), array('metadata'));
 
         return PdfGateDocumentMetadata::fromArray($response);
     }
@@ -171,7 +177,7 @@ class PdfGateClient
     {
         $request['jsonResponse'] = true;
 
-        $response = $this->requestHandler->postJson('/protect/pdf', $request);
+        $response = $this->requestHandler->postJson('/protect/pdf', $request, array(), array('metadata'));
 
         return PdfGateDocumentMetadata::fromArray($response);
     }
@@ -288,7 +294,7 @@ class PdfGateClient
      */
     public function createEnvelope(array $request): PdfGateEnvelope
     {
-        $response = $this->requestHandler->postJson('/envelope', $request, array('brandingId'));
+        $response = $this->requestHandler->postJson('/envelope', $request, array('brandingId'), array('metadata'));
 
         return $this->buildEnvelopeResponse($response);
     }
@@ -470,7 +476,7 @@ class PdfGateClient
      */
     public function createRecipient(array $request): PdfGateRecipient
     {
-        $response = $this->requestHandler->postJson('/recipient', $request);
+        $response = $this->requestHandler->postJson('/recipient', $request, array(), array('metadata'));
 
         return PdfGateRecipient::fromArray($response);
     }
@@ -830,6 +836,147 @@ class PdfGateClient
         }
 
         $this->requestHandler->delete('/branding/' . rawurlencode($brandingId));
+    }
+
+    /**
+     * Creates a signing template from stored documents with fillable fields.
+     *
+     * A signing template holds one or more documents with their fields and
+     * roles, and is sent for signing more than once. The template gets its
+     * own copy of each source document, so a later change or deletion of a
+     * source document does not change the template. The roles of a template
+     * document come from the role of its fields. A document whose fields
+     * have no role gets one role named "Recipient 1".
+     *
+     * @param CreateSigningTemplateRequestPayload $request Create signing template request payload.
+     * @return PdfGateSigningTemplate
+     */
+    public function createSigningTemplate(array $request): PdfGateSigningTemplate
+    {
+        $response = $this->requestHandler->postJson('/signing-template', $request, array(), array('metadata'));
+
+        return PdfGateSigningTemplate::fromArray($response);
+    }
+
+    /**
+     * Lists the signing templates of the account, newest first.
+     *
+     * page is the page to return, starting from 1, and defaults to 1. limit
+     * is the number of signing templates per page, from 1 to 100, and
+     * defaults to 20. Signing templates built in the dashboard are returned
+     * too.
+     *
+     * @param ListSigningTemplatesQueryPayload $query Optional page and limit.
+     * @return ListSigningTemplatesResponse
+     */
+    public function listSigningTemplates(array $query = array()): ListSigningTemplatesResponse
+    {
+        $response = $this->requestHandler->getJson('/signing-templates', $query);
+
+        return ListSigningTemplatesResponse::fromArray($response);
+    }
+
+    /**
+     * Retrieves a signing template by ID, with its documents, the roles of
+     * each document and the fields of each role.
+     *
+     * @param string $signingTemplateId Existing signing template ID.
+     * @return PdfGateSigningTemplate
+     */
+    public function getSigningTemplate(string $signingTemplateId): PdfGateSigningTemplate
+    {
+        if (trim($signingTemplateId) === '') {
+            throw new InvalidArgumentException('Signing template ID cannot be empty.');
+        }
+
+        $response = $this->requestHandler->getJson(
+            '/signing-template/' . rawurlencode($signingTemplateId)
+        );
+
+        return PdfGateSigningTemplate::fromArray($response);
+    }
+
+    /**
+     * Updates a signing template. Only the fields given change, and at least
+     * one of name, metadata and documents is needed.
+     *
+     * A given metadata replaces the stored metadata as a whole. documents
+     * replaces every document of the template with new copies, and each new
+     * document gets a new documentId. Envelopes created before the update
+     * keep their own documents and their template version.
+     *
+     * @param string $signingTemplateId Existing signing template ID.
+     * @param UpdateSigningTemplateRequestPayload $request Update signing template request payload.
+     * @return PdfGateSigningTemplate
+     */
+    public function updateSigningTemplate(string $signingTemplateId, array $request): PdfGateSigningTemplate
+    {
+        if (trim($signingTemplateId) === '') {
+            throw new InvalidArgumentException('Signing template ID cannot be empty.');
+        }
+
+        $response = $this->requestHandler->patchJson(
+            '/signing-template/' . rawurlencode($signingTemplateId),
+            $request,
+            array(),
+            array('metadata')
+        );
+
+        return PdfGateSigningTemplate::fromArray($response);
+    }
+
+    /**
+     * Deletes a signing template and the files of its documents.
+     *
+     * Envelopes created from the template are not affected. Each one has its
+     * own copy of the documents and keeps the ID and the version of the
+     * template.
+     *
+     * @param string $signingTemplateId Existing signing template ID.
+     */
+    public function deleteSigningTemplate(string $signingTemplateId): void
+    {
+        if (trim($signingTemplateId) === '') {
+            throw new InvalidArgumentException('Signing template ID cannot be empty.');
+        }
+
+        $this->requestHandler->delete('/signing-template/' . rawurlencode($signingTemplateId));
+    }
+
+    /**
+     * Creates an envelope from a signing template.
+     *
+     * The request payload is the one of createEnvelope() with one
+     * difference. A document is named with the documentId it has in the
+     * template, in place of a sourceDocumentId, and its name is optional and
+     * defaults to the name it has in the template. The request must include
+     * every document of the template, each one once. Every recipient needs a
+     * role of that document, and every role needs exactly one recipient. Use
+     * getSigningTemplate() to read the documents and the roles.
+     *
+     * The envelope gets its own copy of every document and is created in the
+     * created status. Call sendEnvelope() to send it. The returned envelope
+     * carries getTemplate(), with the ID of the template and the version it
+     * had when the envelope was created.
+     *
+     * @param string $signingTemplateId Existing signing template ID.
+     * @param CreateSigningTemplateEnvelopeRequestPayload $request Create signing template envelope request payload.
+     * @return PdfGateEnvelope
+     */
+    public function createSigningTemplateEnvelope(string $signingTemplateId, array $request): PdfGateEnvelope
+    {
+        if (trim($signingTemplateId) === '') {
+            throw new InvalidArgumentException('Signing template ID cannot be empty.');
+        }
+
+        $response = $this->requestHandler->postJson(
+            '/signing-template/' . rawurlencode($signingTemplateId) . '/envelope',
+            $request,
+            array('brandingId'),
+            array('metadata')
+        );
+
+        return $this->buildEnvelopeResponse($response);
     }
 
     /**
