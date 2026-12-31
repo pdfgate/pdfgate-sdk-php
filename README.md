@@ -299,6 +299,61 @@ $client->deleteBranding($branding->getId());
 - The default branding is used for every envelope that is created without a `brandingId`. Pass `'brandingId' => null` to create an envelope with no branding.
 - A change to a branding applies to every envelope that uses it, including envelopes that were already sent. The address of a replaced logo keeps working. The ending of `logoUrl` follows the file type, so it changes when a PNG is replaced with a JPG. The new image can take up to 10 minutes to appear. When a branding is deleted, those envelopes show the PDFGate logo and colours again.
 
+### Signing Templates
+
+A signing template holds one or more documents with their fillable fields and roles, and is sent for signing more than once. You create the template once from stored documents and create an envelope from it for each set of recipients.
+
+```php
+$template = $client->createSigningTemplate([
+    'name' => 'Employment contract',
+    'documents' => [
+        ['sourceDocumentId' => '6642381c5c61', 'name' => 'Contract'],
+    ],
+    'metadata' => ['department' => 'hr'], // optional
+]);
+
+// Each document lists its roles, and each role lists its fields.
+$document = $template->getDocuments()[0];
+foreach ($document->getRoles() as $role) {
+    echo $role->getName();
+}
+
+$envelope = $client->createSigningTemplateEnvelope($template->getId(), [
+    'requesterName' => 'John Doe',
+    'documents' => [
+        [
+            'documentId' => $document->getDocumentId(),
+            'recipients' => [
+                ['role' => 'employee', 'email' => 'anna@example.com', 'name' => 'Anna Smith'],
+                ['role' => 'manager', 'email' => 'john@example.com', 'name' => 'John Doe'],
+            ],
+        ],
+    ],
+]);
+echo $envelope->getTemplate()->getVersion(); // 1
+
+$client->sendEnvelope($envelope->getId());
+
+$list = $client->listSigningTemplates(['page' => 1, 'limit' => 20]);
+$signingTemplates = $list->getSigningTemplates();
+$pagination = $list->getPagination();
+$fetched = $client->getSigningTemplate($template->getId());
+
+// Only the fields you pass change. `documents` replaces every document of the template.
+$updated = $client->updateSigningTemplate($template->getId(), [
+    'name' => 'Employment contract 2026',
+]);
+
+$client->deleteSigningTemplate($template->getId());
+```
+
+- A source document must be a stored document with fillable fields. The template gets its own copy, so a later change or deletion of the source document does not change the template.
+- The roles of a template document come from the `role` of its fields. A document whose fields have no role gets one role named `Recipient 1`.
+- `createSigningTemplateEnvelope()` takes the payload of `createEnvelope()`, with each document named by the `documentId` it has in the template. The request must include every document of the template, each recipient needs a `role` of its document, and every role needs exactly one recipient.
+- The envelope gets its own copy of every document and is created in the `created` status, so it is sent with `sendEnvelope()`. Its `getTemplate()` holds the ID of the template and the version it had when the envelope was created, and is `null` on an envelope that was not created from a signing template.
+- The version goes up by one when an envelope is created after the documents, the roles or the fields of the template changed. `getVersion()` is `null` on a template until its first envelope.
+- Signing templates built in the dashboard are returned by these methods too.
+
 ### Manage Recipients
 
 Store recipients once and reference them from envelopes by `recipientId`. Emails are not unique — every `createRecipient()` call creates a new recipient — so list existing recipients first when reuse is intended.
@@ -452,7 +507,7 @@ $fetched = $client->getWebhook($webhook->getId());
 $client->deleteWebhook($webhook->getId());
 ```
 
-For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createBranding`, `listBrandings`, `getBranding`, `updateBranding`, `deleteBranding`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
+For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createBranding`, `listBrandings`, `getBranding`, `updateBranding`, `deleteBranding`, `createSigningTemplate`, `listSigningTemplates`, `getSigningTemplate`, `updateSigningTemplate`, `deleteSigningTemplate`, `createSigningTemplateEnvelope`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
 
 To download generated files, enable **Save files for one month** in PDFGate Dashboard settings.
 

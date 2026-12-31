@@ -56,6 +56,9 @@ class PdfGateEnvelope
     /** @var list<EnvelopeViewerResponse> */
     private $viewers;
 
+    /** @var EnvelopeTemplateResponse|null */
+    private $template;
+
     /**
      * @param list<EnvelopeDocumentResponse> $documents
      * @param array<string,mixed>|null $metadata
@@ -76,7 +79,8 @@ class PdfGateEnvelope
         ?string $brandingId = null,
         ?string $requestSubject = null,
         ?string $requestNote = null,
-        array $viewers = array()
+        array $viewers = array(),
+        ?EnvelopeTemplateResponse $template = null
     ) {
         $this->id = $id;
         $this->status = $status;
@@ -92,6 +96,7 @@ class PdfGateEnvelope
         $this->requestSubject = $requestSubject;
         $this->requestNote = $requestNote;
         $this->viewers = $viewers;
+        $this->template = $template;
     }
 
     /**
@@ -139,6 +144,15 @@ class PdfGateEnvelope
             }
         }
 
+        $template = null;
+        if (array_key_exists('template', $payload) && $payload['template'] !== null) {
+            if (!is_array($payload['template'])) {
+                throw new TransportException('Expected "template" to be an object in envelope response.');
+            }
+
+            $template = EnvelopeTemplateResponse::fromArray($payload['template']);
+        }
+
         return new self(
             (string) $payload['id'],
             (string) $payload['status'],
@@ -161,7 +175,8 @@ class PdfGateEnvelope
             array_key_exists('requestNote', $payload) && $payload['requestNote'] !== null
                 ? (string) $payload['requestNote']
                 : null,
-            $viewers
+            $viewers,
+            $template
         );
     }
 
@@ -260,6 +275,16 @@ class PdfGateEnvelope
     public function getViewers(): array
     {
         return $this->viewers;
+    }
+
+    /**
+     * The signing template the envelope was created from, with the ID of the
+     * template and the version it had when the envelope was created. Null
+     * when the envelope was not created from a signing template.
+     */
+    public function getTemplate(): ?EnvelopeTemplateResponse
+    {
+        return $this->template;
     }
 
     /**

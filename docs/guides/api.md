@@ -230,6 +230,105 @@ $updated = $client->updateBranding('6a1b2c3d4e5f6a7b8c9d0e1f', [
 $client->deleteBranding('6a1b2c3d4e5f6a7b8c9d0e1f');
 ```
 
+## Create Signing Template
+
+`createSigningTemplate()` creates a signing template from stored documents with fillable fields. A signing template holds one or more documents with their fields and roles, and is sent for signing more than once. The template gets its own copy of each source document, so a later change or deletion of a source document does not change the template.
+
+```php
+$template = $client->createSigningTemplate([
+    'name' => 'Employment contract',
+    'documents' => [
+        ['sourceDocumentId' => '6642381c5c61', 'name' => 'Contract'],
+    ],
+    'metadata' => ['department' => 'hr'], // optional
+]);
+
+// Each document lists its roles, and each role lists its fields.
+$document = $template->getDocuments()[0];
+foreach ($document->getRoles() as $role) {
+    echo $role->getName();
+
+    foreach ($role->getFields() as $field) {
+        echo $field->getName() . ' ' . $field->getType();
+    }
+}
+```
+
+- A source document must be a stored document with fillable fields.
+- The roles of a template document come from the `role` of its fields. A document whose fields have no role gets one role named `Recipient 1`.
+- `getVersion()` is `null` on a template until its first envelope.
+
+## List Signing Templates
+
+`listSigningTemplates()` returns the signing templates of the account, newest first, one page at a time. It works with no arguments. `page` starts from 1 and defaults to 1. `limit` goes from 1 to 100 and defaults to 20. Signing templates built in the dashboard are returned too.
+
+```php
+$list = $client->listSigningTemplates(['page' => 1, 'limit' => 20]);
+
+foreach ($list->getSigningTemplates() as $template) {
+    echo $template->getName();
+}
+
+echo $list->getPagination()->getTotalRecords();
+```
+
+## Get Signing Template
+
+`getSigningTemplate()` retrieves a signing template by ID, with its documents, the roles of each document and the fields of each role.
+
+```php
+$template = $client->getSigningTemplate('6b34e0c305be1e3d59c8f352');
+```
+
+## Update Signing Template
+
+`updateSigningTemplate()` changes only the fields you pass, and at least one of `name`, `metadata` and `documents` is needed. A given `metadata` replaces the stored metadata as a whole. `documents` replaces every document of the template with new copies, and each new document gets a new `documentId`. Envelopes created before the update keep their own documents and their template version.
+
+```php
+$updated = $client->updateSigningTemplate('6b34e0c305be1e3d59c8f352', [
+    'name' => 'Employment contract 2026',
+]);
+```
+
+## Delete Signing Template
+
+`deleteSigningTemplate()` deletes a signing template and the files of its documents. Envelopes created from the template are not affected. Each one has its own copy of the documents and keeps the ID and the version of the template.
+
+```php
+$client->deleteSigningTemplate('6b34e0c305be1e3d59c8f352');
+```
+
+## Create Envelope from a Signing Template
+
+`createSigningTemplateEnvelope()` creates an envelope from a signing template. It takes the payload of `createEnvelope()`, with each document named by the `documentId` it has in the template. The document `name` is optional and defaults to the name the document has in the template.
+
+```php
+$template = $client->getSigningTemplate('6b34e0c305be1e3d59c8f352');
+
+$envelope = $client->createSigningTemplateEnvelope($template->getId(), [
+    'requesterName' => 'John Doe',
+    'documents' => [
+        [
+            'documentId' => $template->getDocuments()[0]->getDocumentId(),
+            'recipients' => [
+                ['role' => 'employee', 'email' => 'anna@example.com', 'name' => 'Anna Smith'],
+                ['role' => 'manager', 'email' => 'john@example.com', 'name' => 'John Doe'],
+            ],
+        ],
+    ],
+]);
+
+echo $envelope->getTemplate()->getId();
+echo $envelope->getTemplate()->getVersion(); // 1
+
+$client->sendEnvelope($envelope->getId());
+```
+
+- The request must include every document of the template, each recipient needs a `role` of its document, and every role needs exactly one recipient.
+- The envelope gets its own copy of every document and is created in the `created` status, so it is sent with `sendEnvelope()`.
+- `getTemplate()` holds the ID of the template and the version it had when the envelope was created. It is `null` on an envelope that was not created from a signing template.
+- The version goes up by one when an envelope is created after the documents, the roles or the fields of the template changed.
+
 ## Create Recipient
 
 `createRecipient()` stores a recipient so envelopes can reference them by `recipientId`. The email is stored lowercased and cannot be changed later. Emails are not unique; every call creates a new recipient, so list existing recipients first when reuse is intended.

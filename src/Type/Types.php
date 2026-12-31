@@ -216,6 +216,53 @@ namespace PdfGate\Type;
  *   isDefault?: bool,
  *   metadata?: array<string,mixed>
  * }
+ * @phpstan-type SigningTemplateDocumentPayload array{
+ *   sourceDocumentId: string,
+ *   name: string
+ * }
+ * @phpstan-type CreateSigningTemplateRequestPayload array{
+ *   name: string,
+ *   documents: list<SigningTemplateDocumentPayload>,
+ *   metadata?: array<string,mixed>
+ * }
+ * @phpstan-type ListSigningTemplatesQueryPayload array{
+ *   page?: int,
+ *   limit?: int
+ * }
+ * @phpstan-type UpdateSigningTemplateRequestPayload array{
+ *   name?: string,
+ *   metadata?: array<string,mixed>,
+ *   documents?: list<SigningTemplateDocumentPayload>
+ * }
+ * @phpstan-type SigningTemplateEnvelopeRecipientPayload array{
+ *   role: string,
+ *   recipientId?: string,
+ *   email?: string,
+ *   name?: string,
+ *   reminderIntervalDays?: int,
+ *   reminderAttempts?: int,
+ *   embedded?: bool,
+ *   signingOrder?: int,
+ *   autoSign?: bool,
+ *   sendSignedCopy?: bool,
+ *   requestSubject?: string,
+ *   requestNote?: string
+ * }
+ * @phpstan-type SigningTemplateEnvelopeDocumentPayload array{
+ *   documentId: string,
+ *   name?: string,
+ *   recipients: list<SigningTemplateEnvelopeRecipientPayload>
+ * }
+ * @phpstan-type CreateSigningTemplateEnvelopeRequestPayload array{
+ *   documents: list<SigningTemplateEnvelopeDocumentPayload>,
+ *   requesterName: string,
+ *   metadata?: array<string,mixed>,
+ *   expiresInDays?: int,
+ *   brandingId?: string|null,
+ *   requestSubject?: string,
+ *   requestNote?: string,
+ *   viewers?: list<EnvelopeViewerPayload>
+ * }
  */
 interface Types
 {

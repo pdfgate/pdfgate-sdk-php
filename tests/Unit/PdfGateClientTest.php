@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace PdfGate\Tests\Unit;
 
 use PdfGate\Dto\EmbedLinkResponse;
+use PdfGate\Dto\EnvelopeTemplateResponse;
+use PdfGate\Dto\ListSigningTemplatesResponse;
 use PdfGate\Dto\PdfGateBranding;
 use PdfGate\Dto\PdfGateEnvelope;
 use PdfGate\Dto\PdfGateDocumentMetadata;
 use PdfGate\Dto\PdfGateRecipient;
+use PdfGate\Dto\PdfGateSigningTemplate;
 use PdfGate\Dto\WebhookResponse;
 use PdfGate\Enum\DocumentFieldType;
 use PdfGate\Enum\DocumentRecipientStatus;
@@ -1302,6 +1305,139 @@ final class PdfGateClientTest extends TestCase
         self::assertSame('rcp_123', $response->getId());
     }
 
+    public function testGeneratePdfSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulGenerateResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->generatePdf(array('html' => '<p>Hello</p>', 'metadata' => array()));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"html":"<p>Hello<\/p>","metadata":{},"jsonResponse":true}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
+    public function testUploadFileWithUrlSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulUploadResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->uploadFile(array('url' => 'https://example.com/input.pdf', 'metadata' => array()));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"url":"https:\/\/example.com\/input.pdf","metadata":{}}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
+    public function testFlattenPdfSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulFlattenResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->flattenPdf(array('documentId' => 'doc_123', 'metadata' => array()));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"documentId":"doc_123","metadata":{},"jsonResponse":true}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
+    public function testAddFormFieldsSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulAddFormFieldsResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->addFormFields(array('documentId' => 'doc_123', 'metadata' => array()));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"documentId":"doc_123","metadata":{},"jsonResponse":true}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
+    public function testCompressPdfSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulFlattenResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->compressPdf(array('documentId' => 'doc_123', 'metadata' => array()));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"documentId":"doc_123","metadata":{},"jsonResponse":true}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
+    public function testProtectPdfSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulFlattenResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->protectPdf(array('documentId' => 'doc_123', 'userPassword' => 'user-pass', 'metadata' => array()));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"documentId":"doc_123","userPassword":"user-pass","metadata":{},"jsonResponse":true}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
+    public function testCreateEnvelopeSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulCreateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createEnvelope(array(
+            'requesterName' => 'John Doe',
+            'documents' => array(
+                array(
+                    'sourceDocumentId' => 'doc_123',
+                    'name' => 'Contract',
+                    'recipients' => array(
+                        array('email' => 'anna@example.com', 'name' => 'Anna Smith'),
+                    ),
+                ),
+            ),
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertStringEndsWith(',"metadata":{}}', (string) json_encode($request->getJsonBody()));
+    }
+
+    public function testCreateRecipientSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulRecipientResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createRecipient(array(
+            'email' => 'anna@example.com',
+            'name' => 'Anna Smith',
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"email":"anna@example.com","name":"Anna Smith","metadata":{}}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
     public function testUpdateRecipientSendsEmptyMetadataAsAnEmptyJsonObject(): void
     {
         $transport = new RecordingTransport(new HttpResponse(200, $this->successfulRecipientResponseBody()));
@@ -1962,6 +2098,638 @@ final class PdfGateClientTest extends TestCase
     private function successfulBrandingResponseBodyWithoutOptionalFields(): string
     {
         return '{"id":"brd_456","name":"Acme Corp","isDefault":false,"logoUrl":"https://api.pdfgate.com/branding/logo/def.jpg","logoWidth":120,"logoHeight":120,"createdAt":"2026-12-24T10:00:00.000Z"}';
+    }
+
+    public function testCreateSigningTemplatePostsNameDocumentsAndMetadataAndParsesResponse(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $template = $client->createSigningTemplate(array(
+            'name' => 'Employment contract',
+            'documents' => array(
+                array('sourceDocumentId' => 'doc_123', 'name' => 'Contract'),
+            ),
+            'metadata' => array('department' => 'hr'),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('https://api-sandbox.pdfgate.com/signing-template', $request->getUrl());
+        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+        self::assertNull($request->getMultipartBody());
+        self::assertSame(
+            array(
+                'name' => 'Employment contract',
+                'documents' => array(
+                    array('sourceDocumentId' => 'doc_123', 'name' => 'Contract'),
+                ),
+                'metadata' => array('department' => 'hr'),
+            ),
+            $request->getJsonBody()
+        );
+
+        self::assertInstanceOf(PdfGateSigningTemplate::class, $template);
+        self::assertSame('tpl_123', $template->getId());
+        self::assertSame('Employment contract', $template->getName());
+        self::assertSame(2, $template->getVersion());
+        self::assertSame(array('department' => 'hr'), $template->getMetadata());
+        self::assertSame('2026-01-01T00:00:00+00:00', $template->getCreatedAt()->format(DATE_ATOM));
+        self::assertNotNull($template->getUpdatedAt());
+        self::assertSame('2026-01-02T00:00:00+00:00', $template->getUpdatedAt()->format(DATE_ATOM));
+
+        $documents = $template->getDocuments();
+        self::assertCount(1, $documents);
+        self::assertSame('tdoc_123', $documents[0]->getDocumentId());
+        self::assertSame('Contract', $documents[0]->getName());
+        $roles = $documents[0]->getRoles();
+        self::assertCount(2, $roles);
+        self::assertSame('employee', $roles[0]->getName());
+        self::assertSame('manager', $roles[1]->getName());
+
+        $employeeFields = $roles[0]->getFields();
+        self::assertCount(4, $employeeFields);
+        self::assertSame('employee_name', $employeeFields[0]->getName());
+        self::assertSame(DocumentFieldType::TEXT, $employeeFields[0]->getType());
+        self::assertTrue($employeeFields[0]->isRequired());
+        self::assertSame(1, $employeeFields[0]->getPage());
+        self::assertFalse($employeeFields[0]->isDisabled());
+        self::assertSame('Your full name', $employeeFields[0]->getDescription());
+        self::assertSame(80, $employeeFields[0]->getMaxLength());
+        self::assertSame('Anna', $employeeFields[0]->getValue());
+        self::assertSame(array(), $employeeFields[0]->getOptions());
+
+        self::assertSame(DocumentFieldType::DATETIME, $employeeFields[1]->getType());
+        self::assertSame('dd/mm/yyyy', $employeeFields[1]->getFormat());
+        self::assertTrue($employeeFields[1]->isAutoFill());
+
+        self::assertSame(DocumentFieldType::SELECT, $employeeFields[2]->getType());
+        self::assertFalse($employeeFields[2]->isRequired());
+        $selectOptions = $employeeFields[2]->getOptions();
+        self::assertCount(2, $selectOptions);
+        self::assertSame('Full time', $selectOptions[0]->getLabel());
+        self::assertSame('full', $selectOptions[0]->getValue());
+        self::assertNull($selectOptions[0]->getPage());
+        self::assertNull($selectOptions[0]->getButtonValue());
+        self::assertSame('Part time', $selectOptions[1]->getLabel());
+        self::assertNull($selectOptions[1]->getValue());
+
+        self::assertSame(DocumentFieldType::RADIO_BUTTON, $employeeFields[3]->getType());
+        $radioOptions = $employeeFields[3]->getOptions();
+        self::assertSame('Yes', $radioOptions[0]->getLabel());
+        self::assertSame(2, $radioOptions[0]->getPage());
+        self::assertSame('yes', $radioOptions[0]->getButtonValue());
+
+        $managerFields = $roles[1]->getFields();
+        self::assertCount(2, $managerFields);
+        self::assertSame('manager_signature', $managerFields[0]->getName());
+        self::assertSame(DocumentFieldType::SIGNATURE, $managerFields[0]->getType());
+        self::assertSame(2, $managerFields[0]->getPage());
+        self::assertNull($managerFields[0]->getDescription());
+        self::assertNull($managerFields[0]->getFormat());
+        self::assertNull($managerFields[0]->getMaxLength());
+        self::assertNull($managerFields[0]->isDisabled());
+        self::assertNull($managerFields[0]->isAutoFill());
+        self::assertNull($managerFields[0]->isChecked());
+        self::assertNull($managerFields[0]->getValue());
+        self::assertSame(DocumentFieldType::CHECKBOX, $managerFields[1]->getType());
+        self::assertTrue($managerFields[1]->isChecked());
+        self::assertNull($managerFields[1]->getPage());
+    }
+
+    public function testCreateSigningTemplateLeavesMetadataOutAndParsesResponseWithoutVersionAndUpdatedAt(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $template = $client->createSigningTemplate(array(
+            'name' => 'Employment contract',
+            'documents' => array(
+                array('sourceDocumentId' => 'doc_123', 'name' => 'Contract'),
+            ),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertArrayNotHasKey('metadata', $sent);
+
+        self::assertSame('tpl_456', $template->getId());
+        self::assertNull($template->getVersion());
+        self::assertNull($template->getMetadata());
+        self::assertNull($template->getUpdatedAt());
+        self::assertSame('2026-01-01T00:00:00+00:00', $template->getCreatedAt()->format(DATE_ATOM));
+        self::assertSame('Recipient 1', $template->getDocuments()[0]->getRoles()[0]->getName());
+        self::assertSame(array(), $template->getDocuments()[0]->getRoles()[0]->getFields());
+    }
+
+    public function testCreateSigningTemplateRejectsResponseWithoutDocuments(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, '{"id":"tpl_123","name":"Employment contract","createdAt":"2026-01-01T00:00:00.000Z"}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Missing "documents" in signing template response.');
+
+        $client->createSigningTemplate(array(
+            'name' => 'Employment contract',
+            'documents' => array(
+                array('sourceDocumentId' => 'doc_123', 'name' => 'Contract'),
+            ),
+        ));
+    }
+
+    public function testCreateSigningTemplateRejectsRolesThatAreNotAnArray(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, '{"id":"tpl_123","name":"Employment contract","documents":[{"documentId":"tdoc_123","name":"Contract","roles":"employee"}],"createdAt":"2026-01-01T00:00:00.000Z"}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Expected "roles" to be an array in signing template document response.');
+
+        $client->createSigningTemplate(array(
+            'name' => 'Employment contract',
+            'documents' => array(
+                array('sourceDocumentId' => 'doc_123', 'name' => 'Contract'),
+            ),
+        ));
+    }
+
+    public function testListSigningTemplatesSendsNoQueryStringWithoutParametersAndParsesThePage(): void
+    {
+        $body = '{"signingTemplates":[' . $this->successfulSigningTemplateResponseBody() . ',' . $this->successfulSigningTemplateResponseBodyWithoutOptionalFields() . '],"pagination":{"page":1,"limit":20,"totalRecords":2,"totalPages":1}}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $list = $client->listSigningTemplates();
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('https://api-sandbox.pdfgate.com/signing-templates', $request->getUrl());
+        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+        self::assertNull($request->getJsonBody());
+        self::assertNull($request->getMultipartBody());
+
+        self::assertInstanceOf(ListSigningTemplatesResponse::class, $list);
+        $signingTemplates = $list->getSigningTemplates();
+        self::assertCount(2, $signingTemplates);
+        self::assertSame('tpl_123', $signingTemplates[0]->getId());
+        self::assertSame(2, $signingTemplates[0]->getVersion());
+        self::assertSame('tpl_456', $signingTemplates[1]->getId());
+        self::assertNull($signingTemplates[1]->getVersion());
+        $pagination = $list->getPagination();
+        self::assertSame(1, $pagination->getPage());
+        self::assertSame(20, $pagination->getLimit());
+        self::assertSame(2, $pagination->getTotalRecords());
+        self::assertSame(1, $pagination->getTotalPages());
+    }
+
+    public function testListSigningTemplatesSendsPageAndLimitAsQueryParameters(): void
+    {
+        $body = '{"signingTemplates":[],"pagination":{"page":1,"limit":20,"totalRecords":0,"totalPages":0}}';
+        $urls = array();
+
+        foreach (array(array('page' => 2, 'limit' => 50), array('limit' => 5), array('page' => 3)) as $query) {
+            $transport = new RecordingTransport(new HttpResponse(200, $body));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            $list = $client->listSigningTemplates($query);
+
+            $request = $transport->lastRequest;
+            self::assertNotNull($request);
+            self::assertSame('GET', $request->getMethod());
+            $urls[] = $request->getUrl();
+            self::assertSame(array(), $list->getSigningTemplates());
+            self::assertSame(0, $list->getPagination()->getTotalRecords());
+        }
+
+        self::assertSame(
+            array(
+                'https://api-sandbox.pdfgate.com/signing-templates?page=2&limit=50',
+                'https://api-sandbox.pdfgate.com/signing-templates?limit=5',
+                'https://api-sandbox.pdfgate.com/signing-templates?page=3',
+            ),
+            $urls
+        );
+    }
+
+    public function testListSigningTemplatesRejectsResponseWithoutSigningTemplatesArray(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, '{"items":[],"pagination":{"page":1,"limit":20,"totalRecords":0,"totalPages":0}}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Expected "signingTemplates" to be an array in list signing templates response.');
+
+        $client->listSigningTemplates();
+    }
+
+    public function testListSigningTemplatesRejectsResponseWithoutPagination(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, '{"signingTemplates":[]}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Expected "pagination" to be an object in list signing templates response.');
+
+        $client->listSigningTemplates();
+    }
+
+    public function testGetSigningTemplateUsesGetEndpointAndEncodesPathSegment(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulSigningTemplateResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $template = $client->getSigningTemplate('tpl/456');
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/signing-template/tpl%2F456', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertNull(parse_url($request->getUrl(), PHP_URL_QUERY));
+        self::assertNull($request->getJsonBody());
+        self::assertNull($request->getMultipartBody());
+        self::assertSame('tpl_456', $template->getId());
+        self::assertSame('Employment contract', $template->getName());
+        self::assertNull($template->getVersion());
+        self::assertNull($template->getUpdatedAt());
+    }
+
+    public function testGetSigningTemplateRejectsEmptySigningTemplateId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulSigningTemplateResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Signing template ID cannot be empty.');
+
+        $client->getSigningTemplate('  ');
+    }
+
+    public function testUpdateSigningTemplateSendsPatchWithOnlyTheGivenFields(): void
+    {
+        $bodies = array();
+        $requests = array(
+            array('name' => 'Employment contract 2026'),
+            array('metadata' => array('department' => 'hr', 'year' => '2026')),
+            array('documents' => array(array('sourceDocumentId' => 'doc_456', 'name' => 'Contract'))),
+        );
+
+        foreach ($requests as $payload) {
+            $transport = new RecordingTransport(new HttpResponse(200, $this->successfulSigningTemplateResponseBody()));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            $template = $client->updateSigningTemplate('tpl_123', $payload);
+
+            $request = $transport->lastRequest;
+            self::assertNotNull($request);
+            self::assertSame('PATCH', $request->getMethod());
+            self::assertSame('https://api-sandbox.pdfgate.com/signing-template/tpl_123', $request->getUrl());
+            self::assertNull($request->getMultipartBody());
+            $sent = $request->getJsonBody();
+            self::assertNotNull($sent);
+            self::assertArrayNotHasKey('id', $sent);
+            $bodies[] = $sent;
+            self::assertInstanceOf(PdfGateSigningTemplate::class, $template);
+            self::assertSame('tpl_123', $template->getId());
+        }
+
+        self::assertSame($requests, $bodies);
+    }
+
+    public function testUpdateSigningTemplateSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulSigningTemplateResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->updateSigningTemplate('tpl_456', array(
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('{"metadata":{}}', json_encode($request->getJsonBody()));
+    }
+
+    public function testCreateSigningTemplateSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateResponseBodyWithoutOptionalFields()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createSigningTemplate(array(
+            'name' => 'Employment contract',
+            'documents' => array(
+                array('sourceDocumentId' => 'doc_123', 'name' => 'Contract'),
+            ),
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            '{"name":"Employment contract","documents":[{"sourceDocumentId":"doc_123","name":"Contract"}],"metadata":{}}',
+            json_encode($request->getJsonBody())
+        );
+    }
+
+    public function testCreateSigningTemplateEnvelopeSendsEmptyMetadataAsAnEmptyJsonObject(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createSigningTemplateEnvelope('tpl_456', array(
+            'requesterName' => 'John Doe',
+            'documents' => array(
+                array(
+                    'documentId' => 'doc_123',
+                    'recipients' => array(
+                        array('role' => 'employee', 'email' => 'anna@example.com', 'name' => 'Anna Smith'),
+                    ),
+                ),
+            ),
+            'metadata' => array(),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertStringEndsWith(',"metadata":{}}', (string) json_encode($request->getJsonBody()));
+    }
+
+    public function testUpdateSigningTemplateRejectsEmptySigningTemplateId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulSigningTemplateResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Signing template ID cannot be empty.');
+
+        $client->updateSigningTemplate('', array('name' => 'Employment contract 2026'));
+    }
+
+    public function testDeleteSigningTemplateSendsDeleteRequestWithoutBody(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(204, ''));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->deleteSigningTemplate('tpl_123');
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('DELETE', $request->getMethod());
+        self::assertSame('https://api-sandbox.pdfgate.com/signing-template/tpl_123', $request->getUrl());
+        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+        self::assertNull($request->getJsonBody());
+        self::assertNull($request->getMultipartBody());
+    }
+
+    public function testDeleteSigningTemplateRejectsEmptySigningTemplateId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(204, ''));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Signing template ID cannot be empty.');
+
+        $client->deleteSigningTemplate('');
+    }
+
+    public function testCreateSigningTemplateEnvelopePostsTheEnvelopeWithoutTheTemplateIdInTheBodyAndParsesTheTemplate(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $payload = array(
+            'requesterName' => 'John Doe',
+            'requestSubject' => 'Please sign {{documentName}}',
+            'requestNote' => 'Please sign before Friday.',
+            'expiresInDays' => 30,
+            'viewers' => array(
+                array('email' => 'vera@example.com', 'name' => 'Vera Viewer'),
+            ),
+            'metadata' => array('customerId' => 'cus_123'),
+            'documents' => array(
+                array(
+                    'documentId' => 'tdoc_123',
+                    'name' => 'Contract for Anna',
+                    'recipients' => array(
+                        array(
+                            'role' => 'employee',
+                            'email' => 'anna@example.com',
+                            'name' => 'Anna Smith',
+                            'signingOrder' => 1,
+                            'embedded' => true,
+                        ),
+                        array(
+                            'role' => 'manager',
+                            'recipientId' => 'rcp_123',
+                            'signingOrder' => 2,
+                            'autoSign' => true,
+                            'sendSignedCopy' => false,
+                        ),
+                    ),
+                ),
+            ),
+        );
+
+        $envelope = $client->createSigningTemplateEnvelope('tpl_123', $payload);
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('https://api-sandbox.pdfgate.com/signing-template/tpl_123/envelope', $request->getUrl());
+        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+        self::assertNull($request->getMultipartBody());
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertSame($payload, $sent);
+        self::assertArrayNotHasKey('id', $sent);
+        self::assertArrayNotHasKey('brandingId', $sent);
+        self::assertArrayNotHasKey('sourceDocumentId', $sent['documents'][0]);
+
+        self::assertInstanceOf(PdfGateEnvelope::class, $envelope);
+        self::assertSame('env_123', $envelope->getId());
+        self::assertSame(EnvelopeStatus::CREATED, $envelope->getStatus());
+        $template = $envelope->getTemplate();
+        self::assertInstanceOf(EnvelopeTemplateResponse::class, $template);
+        self::assertSame('tpl_123', $template->getId());
+        self::assertSame(2, $template->getVersion());
+        self::assertSame('edoc_123', $envelope->getDocuments()[0]->getSourceDocumentId());
+        self::assertCount(2, $envelope->getDocuments()[0]->getRecipients());
+    }
+
+    public function testCreateSigningTemplateEnvelopeLeavesTheDocumentNameOutWhenNotGiven(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createSigningTemplateEnvelope('tpl/123', array(
+            'requesterName' => 'John Doe',
+            'documents' => array(
+                array(
+                    'documentId' => 'tdoc_123',
+                    'recipients' => array(
+                        array('role' => 'employee', 'recipientId' => 'rcp_123'),
+                    ),
+                ),
+            ),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('/signing-template/tpl%2F123/envelope', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            array(
+                'requesterName' => 'John Doe',
+                'documents' => array(
+                    array(
+                        'documentId' => 'tdoc_123',
+                        'recipients' => array(
+                            array('role' => 'employee', 'recipientId' => 'rcp_123'),
+                        ),
+                    ),
+                ),
+            ),
+            $request->getJsonBody()
+        );
+    }
+
+    public function testCreateSigningTemplateEnvelopeSendsNullBrandingIdAsJsonNull(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createSigningTemplateEnvelope('tpl_123', array(
+            'requesterName' => 'John Doe',
+            'brandingId' => null,
+            'documents' => array(
+                array(
+                    'documentId' => 'tdoc_123',
+                    'recipients' => array(
+                        array('role' => 'employee', 'recipientId' => 'rcp_123'),
+                    ),
+                ),
+            ),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertArrayHasKey('brandingId', $sent);
+        self::assertNull($sent['brandingId']);
+        self::assertStringContainsString('"brandingId":null', (string) json_encode($sent));
+        self::assertArrayNotHasKey('id', $sent);
+    }
+
+    public function testCreateSigningTemplateEnvelopeForwardsBrandingId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->createSigningTemplateEnvelope('tpl_123', array(
+            'requesterName' => 'John Doe',
+            'brandingId' => 'brd_123',
+            'documents' => array(
+                array(
+                    'documentId' => 'tdoc_123',
+                    'recipients' => array(
+                        array('role' => 'employee', 'recipientId' => 'rcp_123'),
+                    ),
+                ),
+            ),
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        $sent = $request->getJsonBody();
+        self::assertNotNull($sent);
+        self::assertSame('brd_123', $sent['brandingId']);
+    }
+
+    public function testCreateSigningTemplateEnvelopeRejectsEmptySigningTemplateId(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(201, $this->successfulSigningTemplateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Signing template ID cannot be empty.');
+
+        $client->createSigningTemplateEnvelope(' ', array(
+            'requesterName' => 'John Doe',
+            'documents' => array(
+                array(
+                    'documentId' => 'tdoc_123',
+                    'recipients' => array(
+                        array('role' => 'employee', 'recipientId' => 'rcp_123'),
+                    ),
+                ),
+            ),
+        ));
+    }
+
+    public function testGetEnvelopeParsesTheTemplateOfAnEnvelopeCreatedFromASigningTemplate(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulSigningTemplateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $envelope = $client->getEnvelope('env_123');
+
+        $template = $envelope->getTemplate();
+        self::assertNotNull($template);
+        self::assertSame('tpl_123', $template->getId());
+        self::assertSame(2, $template->getVersion());
+    }
+
+    public function testGetEnvelopeReturnsNullTemplateWhenTheEnvelopeWasNotCreatedFromASigningTemplate(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, $this->successfulCreateEnvelopeResponseBody()));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $envelope = $client->getEnvelope('69c0fa44f83ca6a7015f1c8c');
+
+        self::assertNull($envelope->getTemplate());
+    }
+
+    public function testGetEnvelopeRejectsATemplateThatIsNotAnObject(): void
+    {
+        $body = '{"id":"env_1","status":"created","createdAt":"2026-01-01T00:00:00.000Z","template":"tpl_123","documents":[]}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Expected "template" to be an object in envelope response.');
+
+        $client->getEnvelope('env_1');
+    }
+
+    public function testGetEnvelopeRejectsATemplateWithoutVersion(): void
+    {
+        $body = '{"id":"env_1","status":"created","createdAt":"2026-01-01T00:00:00.000Z","template":{"id":"tpl_123"},"documents":[]}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(TransportException::class);
+        $this->expectExceptionMessage('Missing "version" in envelope template response.');
+
+        $client->getEnvelope('env_1');
+    }
+
+    private function successfulSigningTemplateResponseBody(): string
+    {
+        return '{"id":"tpl_123","name":"Employment contract","version":2,"documents":[{"documentId":"tdoc_123","name":"Contract","roles":[{"name":"employee","fields":[{"name":"employee_name","type":"text","required":true,"page":1,"description":"Your full name","maxLength":80,"disabled":false,"value":"Anna"},{"name":"start_date","type":"datetime","required":true,"page":1,"format":"dd/mm/yyyy","disabled":false,"autoFill":true},{"name":"contract_type","type":"select","required":false,"page":1,"options":[{"label":"Full time","value":"full"},{"label":"Part time"}]},{"name":"remote","type":"radio","required":false,"options":[{"label":"Yes","value":"yes","page":2,"buttonValue":"yes"},{"label":"No","value":"no","page":2,"buttonValue":"no"}]}]},{"name":"manager","fields":[{"name":"manager_signature","type":"signature","required":true,"page":2},{"name":"approved","type":"checkbox","required":false,"checked":true}]}]}],"metadata":{"department":"hr"},"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-02T00:00:00.000Z"}';
+    }
+
+    private function successfulSigningTemplateResponseBodyWithoutOptionalFields(): string
+    {
+        return '{"id":"tpl_456","name":"Employment contract","documents":[{"documentId":"tdoc_456","name":"Contract","roles":[{"name":"Recipient 1","fields":[]}]}],"createdAt":"2026-01-01T00:00:00.000Z"}';
+    }
+
+    private function successfulSigningTemplateEnvelopeResponseBody(): string
+    {
+        return '{"id":"env_123","status":"created","template":{"id":"tpl_123","version":2},"documents":[{"sourceDocumentId":"edoc_123","recipients":[{"recipientId":"rcp_456","email":"anna@example.com","role":"employee","status":"pending","embedded":true,"fields":[]},{"recipientId":"rcp_123","email":"john@example.com","role":"manager","status":"pending","autoSign":true,"fields":[]}],"status":"pending"}],"createdAt":"2026-01-01T00:00:00.000Z"}';
     }
 
     private function successfulAddFormFieldsResponseBody(): string

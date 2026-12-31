@@ -51,11 +51,17 @@ class ApiRequestHandler
      * @param string $path Endpoint path.
      * @param array<string,mixed> $payload Request body payload.
      * @param list<string> $nullableKeys Top-level keys that are sent as JSON null when their value is null.
+     * @param list<string> $objectKeys Top-level keys that are sent as an empty JSON object when their value is an empty array.
      * @return array<string,mixed>
      */
-    public function postJson(string $path, array $payload, array $nullableKeys = array()): array
-    {
+    public function postJson(
+        string $path,
+        array $payload,
+        array $nullableKeys = array(),
+        array $objectKeys = array()
+    ): array {
         $payload = $this->keepNullableKeys($payload, $this->normalizeArray($payload), $nullableKeys);
+        $payload = $this->keepEmptyObjects($payload, $objectKeys);
         $url = (new UrlBuilder())
             ->withDomain($this->baseUrl)
             ->withPath($path)
