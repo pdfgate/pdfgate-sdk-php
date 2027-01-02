@@ -23,7 +23,7 @@ class PdfGateDocumentMetadata
     /** @var string|null */
     private $fileUrl;
 
-    /** @var int */
+    /** @var int|null */
     private $size;
 
     /** @var string */
@@ -32,14 +32,25 @@ class PdfGateDocumentMetadata
     /** @var string|null */
     private $derivedFrom;
 
+    /** @var array<string,mixed>|null */
+    private $metadata;
+
+    /** @var string|null */
+    private $expiresAt;
+
+    /**
+     * @param array<string,mixed>|null $metadata
+     */
     public function __construct(
         string $id,
         string $status,
         ?string $type,
         ?string $fileUrl,
-        int $size,
+        ?int $size,
         string $createdAt,
-        ?string $derivedFrom = null
+        ?string $derivedFrom = null,
+        ?array $metadata = null,
+        ?string $expiresAt = null
     ) {
         $this->id = $id;
         $this->status = $status;
@@ -48,6 +59,8 @@ class PdfGateDocumentMetadata
         $this->size = $size;
         $this->createdAt = $createdAt;
         $this->derivedFrom = $derivedFrom;
+        $this->metadata = $metadata;
+        $this->expiresAt = $expiresAt;
     }
 
     /**
@@ -55,7 +68,7 @@ class PdfGateDocumentMetadata
      */
     public static function fromArray(array $payload): self
     {
-        $required = array('id', 'status', 'size', 'createdAt');
+        $required = array('id', 'status', 'createdAt');
 
         foreach ($required as $field) {
             if (!array_key_exists($field, $payload)) {
@@ -63,14 +76,22 @@ class PdfGateDocumentMetadata
             }
         }
 
+        if (array_key_exists('metadata', $payload) && $payload['metadata'] !== null && !is_array($payload['metadata'])) {
+            throw new TransportException('Expected "metadata" to be an object in document metadata response.');
+        }
+
         return new self(
             (string) $payload['id'],
             (string) $payload['status'],
             array_key_exists('type', $payload) ? (string) $payload['type'] : null,
             array_key_exists('fileUrl', $payload) ? (string) $payload['fileUrl'] : null,
-            (int) $payload['size'],
+            array_key_exists('size', $payload) && $payload['size'] !== null ? (int) $payload['size'] : null,
             (string) $payload['createdAt'],
-            array_key_exists('derivedFrom', $payload) ? (string) $payload['derivedFrom'] : null
+            array_key_exists('derivedFrom', $payload) ? (string) $payload['derivedFrom'] : null,
+            array_key_exists('metadata', $payload) ? $payload['metadata'] : null,
+            array_key_exists('expiresAt', $payload) && $payload['expiresAt'] !== null
+                ? (string) $payload['expiresAt']
+                : null
         );
     }
 
@@ -94,7 +115,10 @@ class PdfGateDocumentMetadata
         return $this->fileUrl;
     }
 
-    public function getSize(): int
+    /**
+     * Size of the file in bytes. It is `null` for a document that has no file yet.
+     */
+    public function getSize(): ?int
     {
         return $this->size;
     }
@@ -107,5 +131,21 @@ class PdfGateDocumentMetadata
     public function getDerivedFrom(): ?string
     {
         return $this->derivedFrom;
+    }
+
+    /**
+     * @return array<string,mixed>|null
+     */
+    public function getMetadata(): ?array
+    {
+        return $this->metadata;
+    }
+
+    /**
+     * When the stored file expires, as an ISO 8601 string.
+     */
+    public function getExpiresAt(): ?string
+    {
+        return $this->expiresAt;
     }
 }

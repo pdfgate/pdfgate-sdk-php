@@ -36,10 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Signing templates: `createSigningTemplate()`, `listSigningTemplates()`, `getSigningTemplate()`, `updateSigningTemplate()`, `deleteSigningTemplate()` and `createSigningTemplateEnvelope()`, plus the `PdfGateSigningTemplate`, `SigningTemplateDocumentResponse`, `SigningTemplateRoleResponse`, `SigningTemplateFieldResponse`, `SigningTemplateFieldOptionResponse`, `ListSigningTemplatesResponse` and `SigningTemplatePagination` DTOs. A signing template holds one or more documents with their fillable fields and roles, and is sent for signing more than once.
 - `getTemplate()` on `PdfGateEnvelope` and the `EnvelopeTemplateResponse` DTO, with the ID and the version of the signing template an envelope was created from. It is `null` on an envelope that was not created from a signing template.
 - Lists: `listDocuments()`, `listEnvelopes()` and `listWebhooks()`, plus the `ListDocumentsResponse`, `ListEnvelopesResponse` and `ListWebhooksResponse` DTOs and the `EnvelopeSource` enum. Every list returns one page of records, newest first, with `hasMore()`, and takes `limit`, `startingAfter`, `createdAfter`, `createdBefore` and its own filters in one optional array.
+- `getMetadata()` and `getExpiresAt()` on `PdfGateDocumentMetadata`.
 
 ### Changed
 
-- `listRecipients()` takes one optional array of paging and filters in place of an email, and returns a `ListRecipientsResponse` with `getRecipients()` and `hasMore()`. Use `listRecipients(['email' => $email])->getRecipients()` for the earlier lookup. Recipients come newest first.
+- `getEmail()` on `EnvelopeRecipientResponse` returns `?string`. It is `null` for a recipient of a draft envelope that has no email yet, which used to throw.
+- `getSize()` on `PdfGateDocumentMetadata` returns `?int`. It is `null` for a document that has no file yet, which used to throw.
+- `listRecipients()` takes one optional array of paging and filters in place of an email, and returns a `ListRecipientsResponse` with `getRecipients()` and `hasMore()`. Use `listRecipients(['email' => $email])->getRecipients()` for the earlier lookup. It returns 10 recipients when no `limit` is sent. Recipients come newest first.
 - `listBrandings()` takes one optional array of paging and filters and returns a `ListBrandingsResponse` with `getBrandings()` and `hasMore()`. It returns 10 brandings when no `limit` is sent.
 - `listSigningTemplates()` takes `startingAfter` in place of `page`, plus the `name`, `documentId`, `role`, `metadata`, `createdAfter` and `createdBefore` filters, and `limit` defaults to 10. `ListSigningTemplatesResponse` has `hasMore()` in place of `getPagination()`.
 

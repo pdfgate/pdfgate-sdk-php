@@ -133,6 +133,11 @@ HTML;
         self::assertSame('from_html', $all->getDocuments()[0]->getType());
         self::assertSame('completed', $all->getDocuments()[0]->getStatus());
         self::assertNotSame('', $all->getDocuments()[0]->getCreatedAt());
+        $listedMetadata = $all->getDocuments()[0]->getMetadata();
+        self::assertIsArray($listedMetadata);
+        self::assertSame(self::$run, $listedMetadata['run']);
+        self::assertGreaterThan(0, (int) $all->getDocuments()[0]->getSize());
+        self::assertNotNull($all->getDocuments()[0]->getExpiresAt());
 
         $first = self::$client->listDocuments(array('metadata' => array('run' => self::$run), 'limit' => 2));
         self::assertSame(array_slice($newestFirst, 0, 2), self::ids($first->getDocuments()));

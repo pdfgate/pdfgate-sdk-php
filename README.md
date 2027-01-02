@@ -566,7 +566,7 @@ $december = $client->listDocuments([
 | `listBrandings()` | `getBrandings()` | `name`, `isDefault`, `metadata` |
 | `listWebhooks()` | `getWebhooks()` | `status`, `eventType`, `url` |
 
-A listed document has no file URL, so `getFileUrl()` returns `null`. Call `getDocument()` for a link to its file. A listed envelope has the fields of each recipient with their name and type only. Call `getEnvelope()` for their values. Draft envelopes are listed only when `status` asks for them.
+A listed document has no file URL, so `getFileUrl()` returns `null`. Call `getDocument()` for a link to its file. A listed envelope has the fields of each recipient with their name and type only. Call `getEnvelope()` for their values. Draft envelopes are listed only when `status` asks for them. A recipient of a draft envelope can have no email yet, and `getEmail()` then returns `null`.
 
 For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `listDocuments`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `listEnvelopes`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createBranding`, `listBrandings`, `getBranding`, `updateBranding`, `deleteBranding`, `createSigningTemplate`, `listSigningTemplates`, `getSigningTemplate`, `updateSigningTemplate`, `deleteSigningTemplate`, `createSigningTemplateEnvelope`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `listWebhooks`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
 

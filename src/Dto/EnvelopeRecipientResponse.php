@@ -14,7 +14,7 @@ use PdfGate\Exception\TransportException;
  */
 class EnvelopeRecipientResponse
 {
-    /** @var string */
+    /** @var string|null */
     private $email;
 
     /** @var string One of the DocumentRecipientStatus constants. */
@@ -64,7 +64,7 @@ class EnvelopeRecipientResponse
      * @param string $status One of the DocumentRecipientStatus constants.
      */
     public function __construct(
-        string $email,
+        ?string $email,
         string $status,
         ?DateTimeImmutable $signedAt,
         ?DateTimeImmutable $viewedAt,
@@ -102,7 +102,7 @@ class EnvelopeRecipientResponse
      */
     public static function fromArray(array $payload): self
     {
-        $required = array('email', 'status', 'fields');
+        $required = array('status', 'fields');
 
         foreach ($required as $field) {
             if (!array_key_exists($field, $payload)) {
@@ -124,7 +124,7 @@ class EnvelopeRecipientResponse
         }
 
         return new self(
-            (string) $payload['email'],
+            array_key_exists('email', $payload) && $payload['email'] !== null ? (string) $payload['email'] : null,
             (string) $payload['status'],
             self::parseOptionalDate($payload, 'signedAt', 'envelope recipient response'),
             self::parseOptionalDate($payload, 'viewedAt', 'envelope recipient response'),
@@ -154,7 +154,10 @@ class EnvelopeRecipientResponse
         );
     }
 
-    public function getEmail(): string
+    /**
+     * Email of the recipient. It is `null` for a recipient of a draft envelope that has no email yet.
+     */
+    public function getEmail(): ?string
     {
         return $this->email;
     }

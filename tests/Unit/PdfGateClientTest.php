@@ -2392,7 +2392,7 @@ final class PdfGateClientTest extends TestCase
 
     public function testListDocumentsSendsItsFiltersAndParsesDocumentsWithoutAFileUrl(): void
     {
-        $body = '{"documents":[{"id":"doc_2","status":"completed","type":"flattened","size":2048,"createdAt":"2026-12-02T10:00:00.000Z","derivedFrom":"doc_1","metadata":{"orderId":"ord_1"}},{"id":"doc_1","status":"completed","type":"from_html","size":1024,"createdAt":"2026-12-01T10:00:00.000Z"}],"hasMore":true}';
+        $body = '{"documents":[{"id":"doc_2","status":"completed","type":"flattened","size":2048,"createdAt":"2026-12-02T10:00:00.000Z","expiresAt":"2027-01-01T10:00:00.000Z","derivedFrom":"doc_1","metadata":{"orderId":"ord_1"}},{"id":"doc_1","status":"completed","type":"from_html","size":1024,"createdAt":"2026-12-01T10:00:00.000Z"}],"hasMore":true}';
         $transport = new RecordingTransport(new HttpResponse(200, $body));
         $client = PdfGateClient::createWithTransport('test_key_123', $transport);
 
@@ -2424,9 +2424,43 @@ final class PdfGateClientTest extends TestCase
         self::assertSame('flattened', $documents[0]->getType());
         self::assertSame('doc_1', $documents[0]->getDerivedFrom());
         self::assertNull($documents[0]->getFileUrl());
+        self::assertSame(array('orderId' => 'ord_1'), $documents[0]->getMetadata());
+        self::assertSame('2027-01-01T10:00:00.000Z', $documents[0]->getExpiresAt());
         self::assertSame('doc_1', $documents[1]->getId());
         self::assertSame(1024, $documents[1]->getSize());
         self::assertNull($documents[1]->getFileUrl());
+        self::assertNull($documents[1]->getMetadata());
+        self::assertNull($documents[1]->getExpiresAt());
+    }
+
+    public function testListDocumentsParsesADocumentWithoutASize(): void
+    {
+        $body = '{"documents":[{"id":"doc_3","status":"processing","type":"from_html","createdAt":"2026-12-03T10:00:00.000Z"},{"id":"doc_2","status":"completed","type":"from_html","size":2048,"createdAt":"2026-12-02T10:00:00.000Z"}],"hasMore":false}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $documents = $client->listDocuments()->getDocuments();
+
+        self::assertCount(2, $documents);
+        self::assertSame('processing', $documents[0]->getStatus());
+        self::assertNull($documents[0]->getSize());
+        self::assertSame(2048, $documents[1]->getSize());
+    }
+
+    public function testListEnvelopesParsesADraftWhoseRecipientHasNoEmail(): void
+    {
+        $body = '{"envelopes":[{"id":"env_3","status":"draft","documents":[{"sourceDocumentId":"doc_1","status":"pending","recipients":[{"status":"pending","embedded":false,"autoSign":false,"sendSignedCopy":true,"fields":[]}]}],"createdAt":"2026-12-03T10:00:00.000Z"}],"hasMore":false}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $envelopes = $client->listEnvelopes(array('status' => array('draft')))->getEnvelopes();
+
+        self::assertCount(1, $envelopes);
+        self::assertSame('draft', $envelopes[0]->getStatus());
+        $recipient = $envelopes[0]->getDocuments()[0]->getRecipients()[0];
+        self::assertNull($recipient->getEmail());
+        self::assertSame('pending', $recipient->getStatus());
+        self::assertSame(array(), $recipient->getFields());
     }
 
     public function testListEnvelopesSendsItsFiltersAndParsesFieldsWithNameAndTypeOnly(): void

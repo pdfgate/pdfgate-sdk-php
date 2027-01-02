@@ -123,7 +123,7 @@ foreach ($list->getEnvelopes() as $envelope) {
 }
 ```
 
-- `status` takes one or more `EnvelopeStatus` values. Draft envelopes are returned only when `status` asks for them.
+- `status` takes one or more `EnvelopeStatus` values. Draft envelopes are returned only when `status` asks for them. A recipient of a draft envelope can have no email yet, and `getEmail()` then returns `null`.
 - `source` is `EnvelopeSource::API` or `EnvelopeSource::DASHBOARD`.
 - `recipientEmail`, `recipientId`, `templateId`, `brandingId` and `documentId` return the envelopes that have that recipient, signing template, branding or document.
 - `completedAfter`, `completedBefore`, `expiresAfter` and `expiresBefore` are dates.
