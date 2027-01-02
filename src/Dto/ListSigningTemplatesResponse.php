@@ -15,16 +15,16 @@ class ListSigningTemplatesResponse
     /** @var list<PdfGateSigningTemplate> */
     private $signingTemplates;
 
-    /** @var SigningTemplatePagination */
-    private $pagination;
+    /** @var bool */
+    private $hasMore;
 
     /**
      * @param list<PdfGateSigningTemplate> $signingTemplates
      */
-    public function __construct(array $signingTemplates, SigningTemplatePagination $pagination)
+    public function __construct(array $signingTemplates, bool $hasMore)
     {
         $this->signingTemplates = $signingTemplates;
-        $this->pagination = $pagination;
+        $this->hasMore = $hasMore;
     }
 
     /**
@@ -45,14 +45,11 @@ class ListSigningTemplatesResponse
             $signingTemplates[] = PdfGateSigningTemplate::fromArray($signingTemplatePayload);
         }
 
-        if (!array_key_exists('pagination', $payload) || !is_array($payload['pagination'])) {
-            throw new TransportException('Expected "pagination" to be an object in list signing templates response.');
+        if (!array_key_exists('hasMore', $payload)) {
+            throw new TransportException('Missing "hasMore" in list signing templates response.');
         }
 
-        return new self(
-            $signingTemplates,
-            SigningTemplatePagination::fromArray($payload['pagination'])
-        );
+        return new self($signingTemplates, (bool) $payload['hasMore']);
     }
 
     /**
@@ -65,8 +62,13 @@ class ListSigningTemplatesResponse
         return $this->signingTemplates;
     }
 
-    public function getPagination(): SigningTemplatePagination
+    /**
+     * Whether more signing templates follow the last one of this page. When
+     * true, send the ID of the last signing template as startingAfter to get
+     * the next page.
+     */
+    public function hasMore(): bool
     {
-        return $this->pagination;
+        return $this->hasMore;
     }
 }

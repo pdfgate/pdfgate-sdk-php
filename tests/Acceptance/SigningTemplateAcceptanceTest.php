@@ -201,21 +201,30 @@ HTML;
             $fetched->getDocuments()[0]->getDocumentId()
         );
 
-        $list = self::$client->listSigningTemplates();
+        $documentId = $template->getDocuments()[0]->getDocumentId();
+
+        $list = self::$client->listSigningTemplates(array('documentId' => $documentId));
+        self::assertCount(1, $list->getSigningTemplates());
+        self::assertSame($template->getId(), $list->getSigningTemplates()[0]->getId());
+        self::assertFalse($list->hasMore());
+
+        $byNameAndRole = self::$client->listSigningTemplates(array(
+            'name' => $template->getName(),
+            'role' => 'employee',
+            'metadata' => array('source' => 'php-sdk-acceptance'),
+            'limit' => 100,
+        ));
         $ids = array();
-        foreach ($list->getSigningTemplates() as $item) {
+        foreach ($byNameAndRole->getSigningTemplates() as $item) {
             $ids[] = $item->getId();
         }
         self::assertContains($template->getId(), $ids);
-        self::assertSame(1, $list->getPagination()->getPage());
-        self::assertSame(20, $list->getPagination()->getLimit());
-        self::assertGreaterThanOrEqual(1, $list->getPagination()->getTotalRecords());
-        self::assertGreaterThanOrEqual(1, $list->getPagination()->getTotalPages());
 
-        $firstOnly = self::$client->listSigningTemplates(array('page' => 1, 'limit' => 1));
-        self::assertCount(1, $firstOnly->getSigningTemplates());
-        self::assertSame($template->getId(), $firstOnly->getSigningTemplates()[0]->getId());
-        self::assertSame(1, $firstOnly->getPagination()->getLimit());
+        $otherRole = self::$client->listSigningTemplates(array(
+            'documentId' => $documentId,
+            'role' => 'no-such-role',
+        ));
+        self::assertSame(array(), $otherRole->getSigningTemplates());
     }
 
     /**

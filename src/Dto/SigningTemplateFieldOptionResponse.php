@@ -17,21 +17,13 @@ class SigningTemplateFieldOptionResponse
     /** @var mixed|null */
     private $value;
 
-    /** @var int|null */
-    private $page;
-
-    /** @var string|null */
-    private $buttonValue;
-
     /**
      * @param mixed|null $value
      */
-    public function __construct(string $label, $value = null, ?int $page = null, ?string $buttonValue = null)
+    public function __construct(string $label, $value = null)
     {
         $this->label = $label;
         $this->value = $value;
-        $this->page = $page;
-        $this->buttonValue = $buttonValue;
     }
 
     /**
@@ -45,13 +37,7 @@ class SigningTemplateFieldOptionResponse
 
         return new self(
             (string) $payload['label'],
-            $payload['value'] ?? null,
-            array_key_exists('page', $payload) && $payload['page'] !== null
-                ? (int) $payload['page']
-                : null,
-            array_key_exists('buttonValue', $payload) && $payload['buttonValue'] !== null
-                ? (string) $payload['buttonValue']
-                : null
+            $payload['value'] ?? null
         );
     }
 
@@ -66,21 +52,5 @@ class SigningTemplateFieldOptionResponse
     public function getValue()
     {
         return $this->value;
-    }
-
-    /**
-     * Page of a radio button, starting from 1.
-     */
-    public function getPage(): ?int
-    {
-        return $this->page;
-    }
-
-    /**
-     * Value of a radio button inside the PDF.
-     */
-    public function getButtonValue(): ?string
-    {
-        return $this->buttonValue;
     }
 }

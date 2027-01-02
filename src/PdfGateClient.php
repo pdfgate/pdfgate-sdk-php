@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace PdfGate;
 
 use PdfGate\Dto\EmbedLinkResponse;
+use PdfGate\Dto\ListBrandingsResponse;
+use PdfGate\Dto\ListDocumentsResponse;
+use PdfGate\Dto\ListEnvelopesResponse;
+use PdfGate\Dto\ListRecipientsResponse;
 use PdfGate\Dto\ListSigningTemplatesResponse;
+use PdfGate\Dto\ListWebhooksResponse;
 use PdfGate\Dto\PdfGateBranding;
 use PdfGate\Dto\PdfGateEnvelope;
 use PdfGate\Dto\PdfGateDocumentMetadata;
@@ -29,15 +34,20 @@ use PdfGate\Http\HttpTransportInterface;
  * @phpstan-import-type ProtectPdfRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type WatermarkPdfRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type ExtractPdfFormDataRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type ListDocumentsQueryPayload from \PdfGate\Type\Types
  * @phpstan-import-type GetDocumentQueryPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateEnvelopeRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type ListEnvelopesQueryPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateEmbedLinkRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type ChangeEnvelopeRecipientRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateRecipientRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type ListRecipientsQueryPayload from \PdfGate\Type\Types
  * @phpstan-import-type UpdateRecipientRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type AddFormFieldsRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateWebhookRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type ListWebhooksQueryPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateBrandingRequestPayload from \PdfGate\Type\Types
+ * @phpstan-import-type ListBrandingsQueryPayload from \PdfGate\Type\Types
  * @phpstan-import-type UpdateBrandingRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type CreateSigningTemplateRequestPayload from \PdfGate\Type\Types
  * @phpstan-import-type ListSigningTemplatesQueryPayload from \PdfGate\Type\Types
@@ -209,6 +219,32 @@ class PdfGateClient
     }
 
     /**
+     * Lists the documents of the account, newest first.
+     *
+     * The list comes one page at a time. limit is the number of documents on
+     * a page, from 1 to 100, and defaults to 10. When hasMore() is true, send
+     * the ID of the last document as startingAfter to get the next page.
+     * Every filter is an exact match, and a document must match all the
+     * filters you send. type and status take several values, and a document
+     * with any of them matches. A date is a DateTimeInterface or an ISO 8601
+     * string. metadata matches top-level keys of the metadata.
+     *
+     * The documents are returned without a file URL. Use getDocument() to
+     * get a link to the file of a document.
+     *
+     * @see https://pdfgate.com/documentation/document/list-documents
+     *
+     * @param ListDocumentsQueryPayload $query Optional paging and filters.
+     * @return ListDocumentsResponse
+     */
+    public function listDocuments(array $query = array()): ListDocumentsResponse
+    {
+        $response = $this->requestHandler->getJson('/documents', $this->buildListQuery($query));
+
+        return ListDocumentsResponse::fromArray($response);
+    }
+
+    /**
      * Retrieves metadata and file details for an existing document.
      *
      * @param string $documentId Existing document ID.
@@ -322,6 +358,34 @@ class PdfGateClient
         );
 
         return $this->buildEnvelopeResponse($response);
+    }
+
+    /**
+     * Lists the envelopes of the account, newest first.
+     *
+     * The list comes one page at a time. limit is the number of envelopes on
+     * a page, from 1 to 100, and defaults to 10. When hasMore() is true, send
+     * the ID of the last envelope as startingAfter to get the next page.
+     * Every filter is an exact match, and an envelope must match all the
+     * filters you send. status takes several EnvelopeStatus values, and an
+     * envelope with any of them matches. source is one of the EnvelopeSource
+     * constants. A date is a DateTimeInterface or an ISO 8601 string.
+     * metadata matches top-level keys of the metadata.
+     *
+     * Draft envelopes are returned only when status asks for them. The
+     * fields of a recipient carry their name and type only. Use
+     * getEnvelope() to read their values.
+     *
+     * @see https://pdfgate.com/documentation/envelope/list
+     *
+     * @param ListEnvelopesQueryPayload $query Optional paging and filters.
+     * @return ListEnvelopesResponse
+     */
+    public function listEnvelopes(array $query = array()): ListEnvelopesResponse
+    {
+        $response = $this->requestHandler->getJson('/envelopes', $this->buildListQuery($query));
+
+        return ListEnvelopesResponse::fromArray($response);
     }
 
     /**
@@ -482,36 +546,31 @@ class PdfGateClient
     }
 
     /**
-     * Lists stored recipients with the given email, oldest first.
+     * Lists the recipients stored in the account, newest first.
      *
-     * @param string $email Email to look up (case-insensitive).
-     * @return list<PdfGateRecipient>
+     * The list comes one page at a time. limit is the number of recipients
+     * on a page, from 1 to 100, and defaults to 10. When hasMore() is true,
+     * send the ID of the last recipient as startingAfter to get the next
+     * page. Every filter is an exact match, and a recipient must match all
+     * the filters you send. email matches in any letter case, and the same
+     * email may map to several recipients. signatureStatus takes several
+     * StoredSignatureStatus values, and a recipient with any of them
+     * matches. A date is a DateTimeInterface or an ISO 8601 string. metadata
+     * matches top-level keys of the metadata.
+     *
+     * The image of a stored signature is not returned. Use getRecipient()
+     * to read it.
+     *
+     * @see https://pdfgate.com/documentation/recipient/list
+     *
+     * @param ListRecipientsQueryPayload $query Optional paging and filters.
+     * @return ListRecipientsResponse
      */
-    public function listRecipients(string $email): array
+    public function listRecipients(array $query = array()): ListRecipientsResponse
     {
-        if (trim($email) === '') {
-            throw new InvalidArgumentException('Email cannot be empty.');
-        }
+        $response = $this->requestHandler->getJson('/recipients', $this->buildListQuery($query));
 
-        $response = $this->requestHandler->getJson(
-            '/recipients',
-            array('email' => $email)
-        );
-
-        if (!array_key_exists('recipients', $response) || !is_array($response['recipients'])) {
-            throw new TransportException('Expected "recipients" to be an array in list recipients response.');
-        }
-
-        $recipients = array();
-        foreach ($response['recipients'] as $recipientPayload) {
-            if (!is_array($recipientPayload)) {
-                throw new TransportException('Expected each recipient response to be an object.');
-            }
-
-            $recipients[] = PdfGateRecipient::fromArray($recipientPayload);
-        }
-
-        return $recipients;
+        return ListRecipientsResponse::fromArray($response);
     }
 
     /**
@@ -678,6 +737,31 @@ class PdfGateClient
     }
 
     /**
+     * Lists the webhooks of the account, newest first.
+     *
+     * The list comes one page at a time. limit is the number of webhooks on
+     * a page, from 1 to 100, and defaults to 10. When hasMore() is true, send
+     * the ID of the last webhook as startingAfter to get the next page.
+     * Every filter is an exact match, and a webhook must match all the
+     * filters you send. status takes several WebhookStatus values and
+     * eventType several WebhookEventType values, and a webhook with any of
+     * them matches. A date is a DateTimeInterface or an ISO 8601 string.
+     *
+     * The secret of a webhook is not returned.
+     *
+     * @see https://pdfgate.com/documentation/webhook/list
+     *
+     * @param ListWebhooksQueryPayload $query Optional paging and filters.
+     * @return ListWebhooksResponse
+     */
+    public function listWebhooks(array $query = array()): ListWebhooksResponse
+    {
+        $response = $this->requestHandler->getJson('/webhooks', $this->buildListQuery($query));
+
+        return ListWebhooksResponse::fromArray($response);
+    }
+
+    /**
      * Retrieves a registered webhook by ID.
      *
      * The secret is not returned by this endpoint (only at creation time).
@@ -736,26 +820,24 @@ class PdfGateClient
     /**
      * Lists the brandings of the account, newest first.
      *
-     * @return list<PdfGateBranding>
+     * The list comes one page at a time. limit is the number of brandings on
+     * a page, from 1 to 100, and defaults to 10. When hasMore() is true, send
+     * the ID of the last branding as startingAfter to get the next page.
+     * Every filter is an exact match, and a branding must match all the
+     * filters you send. isDefault true returns the default branding and
+     * false the other brandings. A date is a DateTimeInterface or an ISO
+     * 8601 string. metadata matches top-level keys of the metadata.
+     *
+     * @see https://pdfgate.com/documentation/branding/list
+     *
+     * @param ListBrandingsQueryPayload $query Optional paging and filters.
+     * @return ListBrandingsResponse
      */
-    public function listBrandings(): array
+    public function listBrandings(array $query = array()): ListBrandingsResponse
     {
-        $response = $this->requestHandler->getJson('/brandings');
+        $response = $this->requestHandler->getJson('/brandings', $this->buildListQuery($query));
 
-        if (!array_key_exists('brandings', $response) || !is_array($response['brandings'])) {
-            throw new TransportException('Expected "brandings" to be an array in list brandings response.');
-        }
-
-        $brandings = array();
-        foreach ($response['brandings'] as $brandingPayload) {
-            if (!is_array($brandingPayload)) {
-                throw new TransportException('Expected each branding response to be an object.');
-            }
-
-            $brandings[] = PdfGateBranding::fromArray($brandingPayload);
-        }
-
-        return $brandings;
+        return ListBrandingsResponse::fromArray($response);
     }
 
     /**
@@ -861,17 +943,23 @@ class PdfGateClient
     /**
      * Lists the signing templates of the account, newest first.
      *
-     * page is the page to return, starting from 1, and defaults to 1. limit
-     * is the number of signing templates per page, from 1 to 100, and
-     * defaults to 20. Signing templates built in the dashboard are returned
-     * too.
+     * The list comes one page at a time. limit is the number of signing
+     * templates on a page, from 1 to 100, and defaults to 10. When hasMore()
+     * is true, send the ID of the last signing template as startingAfter to
+     * get the next page. Every filter is an exact match, and a signing
+     * template must match all the filters you send. A date is a
+     * DateTimeInterface or an ISO 8601 string. metadata matches top-level
+     * keys of the metadata. Signing templates built in the dashboard are
+     * returned too.
      *
-     * @param ListSigningTemplatesQueryPayload $query Optional page and limit.
+     * @see https://pdfgate.com/documentation/signing-template/list
+     *
+     * @param ListSigningTemplatesQueryPayload $query Optional paging and filters.
      * @return ListSigningTemplatesResponse
      */
     public function listSigningTemplates(array $query = array()): ListSigningTemplatesResponse
     {
-        $response = $this->requestHandler->getJson('/signing-templates', $query);
+        $response = $this->requestHandler->getJson('/signing-templates', $this->buildListQuery($query));
 
         return ListSigningTemplatesResponse::fromArray($response);
     }
@@ -999,6 +1087,81 @@ class PdfGateClient
         }
 
         return $request;
+    }
+
+    /**
+     * Builds the query of a list request. A filter with several values is
+     * sent as a comma list, a date as an ISO 8601 string, a boolean as true
+     * or false and the metadata filter as metadata[key]=value, with its keys
+     * as they were given. A parameter that is null or an empty list is left
+     * out.
+     *
+     * @param array<string,mixed> $params
+     * @return array<string,mixed>
+     */
+    private function buildListQuery(array $params): array
+    {
+        $query = array();
+
+        foreach ($params as $key => $value) {
+            if ($value === null) {
+                continue;
+            }
+
+            if ($key === 'metadata' && is_array($value)) {
+                $metadata = array();
+                foreach ($value as $name => $item) {
+                    if ($item !== null) {
+                        $metadata[$name] = $this->listQueryValue($item);
+                    }
+                }
+
+                if ($metadata !== array()) {
+                    $query[$key] = $metadata;
+                }
+
+                continue;
+            }
+
+            if (is_array($value)) {
+                if ($value !== array()) {
+                    $query[$key] = implode(',', array_map(array($this, 'listQueryValue'), $value));
+                }
+
+                continue;
+            }
+
+            $query[$key] = $this->listQueryValue($value);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Turns one value of a list parameter into the text sent to the API. A
+     * DateTimeInterface is sent in UTC and a string is sent as given.
+     *
+     * @param mixed $value
+     */
+    private function listQueryValue($value): string
+    {
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            $date = $value instanceof \DateTimeImmutable
+                ? $value
+                : new \DateTimeImmutable($value->format('Y-m-d\TH:i:s.uP'));
+
+            return $date->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+        }
+
+        if (is_string($value) || is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        throw new InvalidArgumentException('A list parameter must be a string, a number, a boolean, a date or an array of them.');
     }
 
     private function resolveBaseUrl(string $apiKey): string

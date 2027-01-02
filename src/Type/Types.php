@@ -105,6 +105,15 @@ namespace PdfGate\Type;
  *   eventTypes: list<string>,
  *   description?: string
  * }
+ * @phpstan-type ListWebhooksQueryPayload array{
+ *   limit?: int,
+ *   startingAfter?: string,
+ *   createdAfter?: ListDate,
+ *   createdBefore?: ListDate,
+ *   status?: list<string>,
+ *   eventType?: list<string>,
+ *   url?: string
+ * }
  * @phpstan-type CompressPdfRequestPayload array{
  *   documentId: string,
  *   linearize?: bool,
@@ -147,6 +156,21 @@ namespace PdfGate\Type;
  *   documentId: string,
  *   metadata?: array<string,mixed>
  * }
+ * @phpstan-type ListDate \DateTimeInterface|string
+ * @phpstan-type ListMetadataFilter array<string,string|int|float|bool>
+ * @phpstan-type ListDocumentsQueryPayload array{
+ *   limit?: int,
+ *   startingAfter?: string,
+ *   createdAfter?: ListDate,
+ *   createdBefore?: ListDate,
+ *   type?: list<string>,
+ *   status?: list<string>,
+ *   derivedFrom?: string,
+ *   envelopeId?: string,
+ *   metadata?: ListMetadataFilter,
+ *   expiresAfter?: ListDate,
+ *   expiresBefore?: ListDate
+ * }
  * @phpstan-type GetDocumentQueryPayload array{
  *   preSignedUrlExpiresIn?: int
  * }
@@ -183,6 +207,24 @@ namespace PdfGate\Type;
  *   requestNote?: string,
  *   viewers?: list<EnvelopeViewerPayload>
  * }
+ * @phpstan-type ListEnvelopesQueryPayload array{
+ *   limit?: int,
+ *   startingAfter?: string,
+ *   createdAfter?: ListDate,
+ *   createdBefore?: ListDate,
+ *   status?: list<string>,
+ *   source?: string,
+ *   recipientEmail?: string,
+ *   recipientId?: string,
+ *   templateId?: string,
+ *   brandingId?: string,
+ *   documentId?: string,
+ *   metadata?: ListMetadataFilter,
+ *   completedAfter?: ListDate,
+ *   completedBefore?: ListDate,
+ *   expiresAfter?: ListDate,
+ *   expiresBefore?: ListDate
+ * }
  * @phpstan-type CreateEmbedLinkRequestPayload array{
  *   documentId: string,
  *   recipientId: string,
@@ -198,6 +240,19 @@ namespace PdfGate\Type;
  *   name?: string,
  *   metadata?: array<string,mixed>
  * }
+ * @phpstan-type ListRecipientsQueryPayload array{
+ *   limit?: int,
+ *   startingAfter?: string,
+ *   createdAfter?: ListDate,
+ *   createdBefore?: ListDate,
+ *   email?: string,
+ *   name?: string,
+ *   signatureStatus?: list<string>,
+ *   envelopeId?: string,
+ *   metadata?: ListMetadataFilter,
+ *   lastUsedAfter?: ListDate,
+ *   lastUsedBefore?: ListDate
+ * }
  * @phpstan-type UpdateRecipientRequestPayload array{
  *   name?: string,
  *   metadata?: array<string,mixed>
@@ -208,6 +263,15 @@ namespace PdfGate\Type;
  *   primaryColor?: string,
  *   isDefault?: bool,
  *   metadata?: array<string,mixed>
+ * }
+ * @phpstan-type ListBrandingsQueryPayload array{
+ *   limit?: int,
+ *   startingAfter?: string,
+ *   createdAfter?: ListDate,
+ *   createdBefore?: ListDate,
+ *   name?: string,
+ *   isDefault?: bool,
+ *   metadata?: ListMetadataFilter
  * }
  * @phpstan-type UpdateBrandingRequestPayload array{
  *   name?: string,
@@ -226,8 +290,14 @@ namespace PdfGate\Type;
  *   metadata?: array<string,mixed>
  * }
  * @phpstan-type ListSigningTemplatesQueryPayload array{
- *   page?: int,
- *   limit?: int
+ *   limit?: int,
+ *   startingAfter?: string,
+ *   createdAfter?: ListDate,
+ *   createdBefore?: ListDate,
+ *   name?: string,
+ *   documentId?: string,
+ *   role?: string,
+ *   metadata?: ListMetadataFilter
  * }
  * @phpstan-type UpdateSigningTemplateRequestPayload array{
  *   name?: string,

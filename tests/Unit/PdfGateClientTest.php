@@ -6,7 +6,12 @@ namespace PdfGate\Tests\Unit;
 
 use PdfGate\Dto\EmbedLinkResponse;
 use PdfGate\Dto\EnvelopeTemplateResponse;
+use PdfGate\Dto\ListBrandingsResponse;
+use PdfGate\Dto\ListDocumentsResponse;
+use PdfGate\Dto\ListEnvelopesResponse;
+use PdfGate\Dto\ListRecipientsResponse;
 use PdfGate\Dto\ListSigningTemplatesResponse;
+use PdfGate\Dto\ListWebhooksResponse;
 use PdfGate\Dto\PdfGateBranding;
 use PdfGate\Dto\PdfGateEnvelope;
 use PdfGate\Dto\PdfGateDocumentMetadata;
@@ -16,6 +21,7 @@ use PdfGate\Dto\WebhookResponse;
 use PdfGate\Enum\DocumentFieldType;
 use PdfGate\Enum\DocumentRecipientStatus;
 use PdfGate\Enum\EnvelopeDocumentStatus;
+use PdfGate\Enum\EnvelopeSource;
 use PdfGate\Enum\EnvelopeStatus;
 use PdfGate\Enum\SignatureAdoptionMethod;
 use PdfGate\Enum\StoredSignatureStatus;
@@ -1226,38 +1232,6 @@ final class PdfGateClientTest extends TestCase
         self::assertNull($response->getLastUsedAt());
     }
 
-    public function testListRecipientsSendsEmailQueryAndParsesRecipients(): void
-    {
-        $body = '{"recipients":[' . $this->successfulRecipientResponseBody() . ',{"id":"rcp_456","email":"anna@example.com"}]}';
-        $transport = new RecordingTransport(new HttpResponse(200, $body));
-        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
-
-        $response = $client->listRecipients('Anna@Example.com');
-
-        $request = $transport->lastRequest;
-        self::assertNotNull($request);
-        self::assertSame('GET', $request->getMethod());
-        self::assertSame('/recipients', parse_url($request->getUrl(), PHP_URL_PATH));
-        self::assertSame('email=Anna%40Example.com', parse_url($request->getUrl(), PHP_URL_QUERY));
-
-        self::assertCount(2, $response);
-        self::assertSame('rcp_123', $response[0]->getId());
-        self::assertSame('rcp_456', $response[1]->getId());
-        self::assertNull($response[1]->getName());
-        self::assertNull($response[1]->getCreatedAt());
-    }
-
-    public function testListRecipientsRejectsEmptyEmail(): void
-    {
-        $transport = new RecordingTransport(new HttpResponse(200, '{"recipients":[]}'));
-        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Email cannot be empty.');
-
-        $client->listRecipients('   ');
-    }
-
     public function testGetRecipientUsesGetEndpoint(): void
     {
         $transport = new RecordingTransport(new HttpResponse(200, $this->successfulRecipientResponseBody()));
@@ -1896,38 +1870,6 @@ final class PdfGateClientTest extends TestCase
         ));
     }
 
-    public function testListBrandingsUsesGetEndpointAndParsesBrandings(): void
-    {
-        $body = '{"brandings":[' . $this->successfulBrandingResponseBody() . ',' . $this->successfulBrandingResponseBodyWithoutOptionalFields() . ']}';
-        $transport = new RecordingTransport(new HttpResponse(200, $body));
-        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
-
-        $brandings = $client->listBrandings();
-
-        $request = $transport->lastRequest;
-        self::assertNotNull($request);
-        self::assertSame('GET', $request->getMethod());
-        self::assertSame('https://api-sandbox.pdfgate.com/brandings', $request->getUrl());
-        self::assertNull($request->getJsonBody());
-        self::assertNull($request->getMultipartBody());
-
-        self::assertCount(2, $brandings);
-        self::assertSame('brd_123', $brandings[0]->getId());
-        self::assertSame('brd_456', $brandings[1]->getId());
-        self::assertFalse($brandings[1]->isDefault());
-    }
-
-    public function testListBrandingsRejectsResponseWithoutBrandingsArray(): void
-    {
-        $transport = new RecordingTransport(new HttpResponse(200, '{"items":[]}'));
-        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
-
-        $this->expectException(TransportException::class);
-        $this->expectExceptionMessage('Expected "brandings" to be an array in list brandings response.');
-
-        $client->listBrandings();
-    }
-
     public function testGetBrandingUsesGetEndpointAndEncodesPathSegment(): void
     {
         $transport = new RecordingTransport(new HttpResponse(200, $this->successfulBrandingResponseBody()));
@@ -2170,16 +2112,13 @@ final class PdfGateClientTest extends TestCase
         self::assertCount(2, $selectOptions);
         self::assertSame('Full time', $selectOptions[0]->getLabel());
         self::assertSame('full', $selectOptions[0]->getValue());
-        self::assertNull($selectOptions[0]->getPage());
-        self::assertNull($selectOptions[0]->getButtonValue());
         self::assertSame('Part time', $selectOptions[1]->getLabel());
         self::assertNull($selectOptions[1]->getValue());
 
         self::assertSame(DocumentFieldType::RADIO_BUTTON, $employeeFields[3]->getType());
         $radioOptions = $employeeFields[3]->getOptions();
         self::assertSame('Yes', $radioOptions[0]->getLabel());
-        self::assertSame(2, $radioOptions[0]->getPage());
-        self::assertSame('yes', $radioOptions[0]->getButtonValue());
+        self::assertSame('yes', $radioOptions[0]->getValue());
 
         $managerFields = $roles[1]->getFields();
         self::assertCount(2, $managerFields);
@@ -2257,85 +2196,544 @@ final class PdfGateClientTest extends TestCase
         ));
     }
 
-    public function testListSigningTemplatesSendsNoQueryStringWithoutParametersAndParsesThePage(): void
+    public function testListMethodsSendNoQueryStringWithoutParametersAndReadHasMore(): void
     {
-        $body = '{"signingTemplates":[' . $this->successfulSigningTemplateResponseBody() . ',' . $this->successfulSigningTemplateResponseBodyWithoutOptionalFields() . '],"pagination":{"page":1,"limit":20,"totalRecords":2,"totalPages":1}}';
+        foreach ($this->listMethods() as $method => $list) {
+            $transport = new RecordingTransport(new HttpResponse(200, '{"' . $list['key'] . '":[],"hasMore":false}'));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            $page = $this->callList($client, $method, array());
+
+            $request = $transport->lastRequest;
+            self::assertNotNull($request);
+            self::assertSame('GET', $request->getMethod(), $method);
+            self::assertSame('https://api-sandbox.pdfgate.com' . $list['path'], $request->getUrl(), $method);
+            self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
+            self::assertNull($request->getJsonBody());
+            self::assertNull($request->getMultipartBody());
+            self::assertSame(array(), $page['records'], $method);
+            self::assertFalse($page['hasMore'], $method);
+        }
+    }
+
+    public function testListMethodsSendTheSharedParameters(): void
+    {
+        foreach ($this->listMethods() as $method => $list) {
+            $transport = new RecordingTransport(new HttpResponse(200, '{"' . $list['key'] . '":[],"hasMore":true}'));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            $page = $this->callList($client, $method, array(
+                'limit' => 25,
+                'startingAfter' => '6b34e0c305be1e3d59c8f352',
+                'createdAfter' => new \DateTimeImmutable('2026-12-01T12:00:00+02:00'),
+                'createdBefore' => '2027-01-01',
+            ));
+
+            $request = $transport->lastRequest;
+            self::assertNotNull($request);
+            self::assertSame(
+                'https://api-sandbox.pdfgate.com' . $list['path']
+                    . '?limit=25&startingAfter=6b34e0c305be1e3d59c8f352'
+                    . '&createdAfter=2026-12-01T10%3A00%3A00.000Z&createdBefore=2027-01-01',
+                $request->getUrl(),
+                $method
+            );
+            self::assertTrue($page['hasMore'], $method);
+        }
+    }
+
+    public function testListMethodsLeaveOutNullParametersAndEmptyLists(): void
+    {
+        foreach ($this->listMethods() as $method => $list) {
+            $transport = new RecordingTransport(new HttpResponse(200, '{"' . $list['key'] . '":[],"hasMore":false}'));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            $this->callList($client, $method, array(
+                'limit' => null,
+                'startingAfter' => null,
+                'createdAfter' => null,
+                'status' => array(),
+                'metadata' => array(),
+            ));
+
+            $request = $transport->lastRequest;
+            self::assertNotNull($request);
+            self::assertSame('https://api-sandbox.pdfgate.com' . $list['path'], $request->getUrl(), $method);
+        }
+    }
+
+    public function testListMethodsSendMetadataStringsNumbersAndBooleansWithTheKeysAsWritten(): void
+    {
+        foreach ($this->listMethods() as $method => $list) {
+            if ($method === 'listWebhooks') {
+                // Webhooks have no metadata.
+                continue;
+            }
+
+            $transport = new RecordingTransport(new HttpResponse(200, '{"' . $list['key'] . '":[],"hasMore":false}'));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            $this->callList($client, $method, array(
+                'metadata' => array(
+                    'customerId' => 'cus 123',
+                    'order_number' => 42,
+                    'ratio' => 1.5,
+                    'Is-VIP' => true,
+                    'archived' => false,
+                    'skipped' => null,
+                ),
+            ));
+
+            $request = $transport->lastRequest;
+            self::assertNotNull($request);
+            self::assertSame(
+                'metadata%5BcustomerId%5D=cus%20123&metadata%5Border_number%5D=42&metadata%5Bratio%5D=1.5'
+                    . '&metadata%5BIs-VIP%5D=true&metadata%5Barchived%5D=false',
+                parse_url($request->getUrl(), PHP_URL_QUERY),
+                $method
+            );
+        }
+    }
+
+    public function testListDatesAreSentInUtcFromNativeValuesAndAsGivenFromStrings(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, '{"documents":[],"hasMore":false}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $client->listDocuments(array(
+            'createdAfter' => new \DateTime('2026-12-01 00:30:00.250', new \DateTimeZone('Europe/Athens')),
+            'createdBefore' => new \DateTimeImmutable('2026-12-31T23:59:59Z'),
+            'expiresAfter' => '2026-12-01',
+            'expiresBefore' => '2026-12-01T10:00:00+02:00',
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            'createdAfter=2026-11-30T22%3A30%3A00.250Z&createdBefore=2026-12-31T23%3A59%3A59.000Z'
+                . '&expiresAfter=2026-12-01&expiresBefore=2026-12-01T10%3A00%3A00%2B02%3A00',
+            parse_url($request->getUrl(), PHP_URL_QUERY)
+        );
+    }
+
+    public function testListRejectsAParameterValueThatCannotBeSent(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, '{"documents":[],"hasMore":false}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A list parameter must be a string, a number, a boolean, a date or an array of them.');
+
+        $this->callList($client, 'listDocuments', array('derivedFrom' => new \stdClass()));
+    }
+
+    public function testListMethodsRejectAResponseWithoutTheRecordsArray(): void
+    {
+        $messages = array(
+            'listDocuments' => 'Expected "documents" to be an array in list documents response.',
+            'listEnvelopes' => 'Expected "envelopes" to be an array in list envelopes response.',
+            'listWebhooks' => 'Expected "webhooks" to be an array in list webhooks response.',
+            'listRecipients' => 'Expected "recipients" to be an array in list recipients response.',
+            'listSigningTemplates' => 'Expected "signingTemplates" to be an array in list signing templates response.',
+            'listBrandings' => 'Expected "brandings" to be an array in list brandings response.',
+        );
+
+        foreach ($messages as $method => $message) {
+            $transport = new RecordingTransport(new HttpResponse(200, '{"items":[],"hasMore":false}'));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            try {
+                $this->callList($client, $method, array());
+                self::fail($method . ' accepted a response without its records.');
+            } catch (TransportException $exception) {
+                self::assertSame($message, $exception->getMessage());
+            }
+        }
+    }
+
+    public function testListMethodsRejectAResponseWithoutHasMore(): void
+    {
+        $messages = array(
+            'listDocuments' => 'Missing "hasMore" in list documents response.',
+            'listEnvelopes' => 'Missing "hasMore" in list envelopes response.',
+            'listWebhooks' => 'Missing "hasMore" in list webhooks response.',
+            'listRecipients' => 'Missing "hasMore" in list recipients response.',
+            'listSigningTemplates' => 'Missing "hasMore" in list signing templates response.',
+            'listBrandings' => 'Missing "hasMore" in list brandings response.',
+        );
+
+        foreach ($messages as $method => $message) {
+            $key = $this->listMethods()[$method]['key'];
+            $transport = new RecordingTransport(new HttpResponse(200, '{"' . $key . '":[]}'));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            try {
+                $this->callList($client, $method, array());
+                self::fail($method . ' accepted a response without hasMore.');
+            } catch (TransportException $exception) {
+                self::assertSame($message, $exception->getMessage());
+            }
+        }
+    }
+
+    public function testListMethodsPassOnTheRefusalOfTheApi(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(400, '{"statusCode":400,"message":"startingAfter must be a valid id"}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        try {
+            $client->listEnvelopes(array('startingAfter' => 'abc'));
+            self::fail('Expected ApiException was not thrown.');
+        } catch (ApiException $exception) {
+            self::assertSame(400, $exception->getStatusCode());
+            self::assertStringContainsString('startingAfter', $exception->getResponseBody());
+        }
+    }
+
+    public function testListDocumentsSendsItsFiltersAndParsesDocumentsWithoutAFileUrl(): void
+    {
+        $body = '{"documents":[{"id":"doc_2","status":"completed","type":"flattened","size":2048,"createdAt":"2026-12-02T10:00:00.000Z","expiresAt":"2027-01-01T10:00:00.000Z","derivedFrom":"doc_1","metadata":{"orderId":"ord_1"}},{"id":"doc_1","status":"completed","type":"from_html","size":1024,"createdAt":"2026-12-01T10:00:00.000Z"}],"hasMore":true}';
         $transport = new RecordingTransport(new HttpResponse(200, $body));
         $client = PdfGateClient::createWithTransport('test_key_123', $transport);
 
-        $list = $client->listSigningTemplates();
+        $list = $client->listDocuments(array(
+            'type' => array('from_html', 'flattened'),
+            'status' => array('completed', 'processing'),
+            'derivedFrom' => 'doc_1',
+            'envelopeId' => 'env_1',
+            'metadata' => array('orderId' => 'ord_1'),
+            'expiresAfter' => new \DateTimeImmutable('2026-12-10T00:00:00Z'),
+            'expiresBefore' => '2027-01-10',
+        ));
 
         $request = $transport->lastRequest;
         self::assertNotNull($request);
         self::assertSame('GET', $request->getMethod());
-        self::assertSame('https://api-sandbox.pdfgate.com/signing-templates', $request->getUrl());
-        self::assertSame('Bearer test_key_123', $request->getHeaders()['Authorization']);
-        self::assertNull($request->getJsonBody());
-        self::assertNull($request->getMultipartBody());
+        self::assertSame('/documents', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            'type=from_html%2Cflattened&status=completed%2Cprocessing&derivedFrom=doc_1&envelopeId=env_1'
+                . '&metadata%5BorderId%5D=ord_1&expiresAfter=2026-12-10T00%3A00%3A00.000Z&expiresBefore=2027-01-10',
+            parse_url($request->getUrl(), PHP_URL_QUERY)
+        );
+
+        self::assertInstanceOf(ListDocumentsResponse::class, $list);
+        self::assertTrue($list->hasMore());
+        $documents = $list->getDocuments();
+        self::assertCount(2, $documents);
+        self::assertSame('doc_2', $documents[0]->getId());
+        self::assertSame('flattened', $documents[0]->getType());
+        self::assertSame('doc_1', $documents[0]->getDerivedFrom());
+        self::assertNull($documents[0]->getFileUrl());
+        self::assertSame(array('orderId' => 'ord_1'), $documents[0]->getMetadata());
+        self::assertSame('2027-01-01T10:00:00.000Z', $documents[0]->getExpiresAt());
+        self::assertSame('doc_1', $documents[1]->getId());
+        self::assertSame(1024, $documents[1]->getSize());
+        self::assertNull($documents[1]->getFileUrl());
+        self::assertNull($documents[1]->getMetadata());
+        self::assertNull($documents[1]->getExpiresAt());
+    }
+
+    public function testListDocumentsParsesADocumentWithoutASize(): void
+    {
+        $body = '{"documents":[{"id":"doc_3","status":"processing","type":"from_html","createdAt":"2026-12-03T10:00:00.000Z"},{"id":"doc_2","status":"completed","type":"from_html","size":2048,"createdAt":"2026-12-02T10:00:00.000Z"}],"hasMore":false}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $documents = $client->listDocuments()->getDocuments();
+
+        self::assertCount(2, $documents);
+        self::assertSame('processing', $documents[0]->getStatus());
+        self::assertNull($documents[0]->getSize());
+        self::assertSame(2048, $documents[1]->getSize());
+    }
+
+    public function testListEnvelopesParsesADraftWhoseRecipientHasNoEmail(): void
+    {
+        $body = '{"envelopes":[{"id":"env_3","status":"draft","documents":[{"sourceDocumentId":"doc_1","status":"pending","recipients":[{"status":"pending","embedded":false,"autoSign":false,"sendSignedCopy":true,"fields":[]}]}],"createdAt":"2026-12-03T10:00:00.000Z"}],"hasMore":false}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $envelopes = $client->listEnvelopes(array('status' => array('draft')))->getEnvelopes();
+
+        self::assertCount(1, $envelopes);
+        self::assertSame('draft', $envelopes[0]->getStatus());
+        $recipient = $envelopes[0]->getDocuments()[0]->getRecipients()[0];
+        self::assertNull($recipient->getEmail());
+        self::assertSame('pending', $recipient->getStatus());
+        self::assertSame(array(), $recipient->getFields());
+    }
+
+    public function testListEnvelopesSendsItsFiltersAndParsesFieldsWithNameAndTypeOnly(): void
+    {
+        $body = '{"envelopes":[{"id":"env_2","status":"in_progress","template":{"id":"tpl_123","version":2},"brandingId":"brd_123","documents":[{"sourceDocumentId":"doc_1","recipients":[{"recipientId":"rcp_123","email":"anna@example.com","status":"pending","embedded":true,"fields":[{"name":"full_name","type":"text"},{"name":"signature","type":"signature"}]}],"status":"pending"}],"createdAt":"2026-12-02T10:00:00.000Z","expiresAt":"2027-01-01T10:00:00.000Z","metadata":{"customerId":"cus_123"}}],"hasMore":false}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $list = $client->listEnvelopes(array(
+            'status' => array(EnvelopeStatus::CREATED, EnvelopeStatus::IN_PROGRESS),
+            'source' => EnvelopeSource::API,
+            'recipientEmail' => 'anna+signer@example.com',
+            'recipientId' => 'rcp_123',
+            'templateId' => 'tpl_123',
+            'brandingId' => 'brd_123',
+            'documentId' => 'doc_1',
+            'metadata' => array('customerId' => 'cus_123'),
+            'completedAfter' => '2026-12-01',
+            'completedBefore' => new \DateTimeImmutable('2027-01-01T00:00:00Z'),
+            'expiresAfter' => new \DateTimeImmutable('2026-12-15T09:30:00+01:00'),
+            'expiresBefore' => '2027-02-01T00:00:00Z',
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/envelopes', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            'status=created%2Cin_progress&source=api&recipientEmail=anna%2Bsigner%40example.com&recipientId=rcp_123'
+                . '&templateId=tpl_123&brandingId=brd_123&documentId=doc_1&metadata%5BcustomerId%5D=cus_123'
+                . '&completedAfter=2026-12-01&completedBefore=2027-01-01T00%3A00%3A00.000Z'
+                . '&expiresAfter=2026-12-15T08%3A30%3A00.000Z&expiresBefore=2027-02-01T00%3A00%3A00Z',
+            parse_url($request->getUrl(), PHP_URL_QUERY)
+        );
+
+        self::assertInstanceOf(ListEnvelopesResponse::class, $list);
+        self::assertFalse($list->hasMore());
+        $envelopes = $list->getEnvelopes();
+        self::assertCount(1, $envelopes);
+        self::assertSame('env_2', $envelopes[0]->getId());
+        self::assertSame(EnvelopeStatus::IN_PROGRESS, $envelopes[0]->getStatus());
+        self::assertSame('brd_123', $envelopes[0]->getBrandingId());
+        self::assertSame(array('customerId' => 'cus_123'), $envelopes[0]->getMetadata());
+        $template = $envelopes[0]->getTemplate();
+        self::assertNotNull($template);
+        self::assertSame(2, $template->getVersion());
+        $fields = $envelopes[0]->getDocuments()[0]->getRecipients()[0]->getFields();
+        self::assertCount(2, $fields);
+        self::assertSame('full_name', $fields[0]->getName());
+        self::assertSame(DocumentFieldType::TEXT, $fields[0]->getType());
+        self::assertNull($fields[0]->getValue());
+        self::assertNull($fields[0]->isChecked());
+        self::assertNull($fields[0]->getSource());
+        self::assertSame(DocumentFieldType::SIGNATURE, $fields[1]->getType());
+    }
+
+    public function testEnvelopeSourceExposesApiAndDashboard(): void
+    {
+        self::assertSame('api', EnvelopeSource::API);
+        self::assertSame('dashboard', EnvelopeSource::DASHBOARD);
+    }
+
+    public function testListWebhooksSendsItsFiltersAndParsesWebhooksWithoutASecret(): void
+    {
+        $body = '{"webhooks":[' . $this->successfulWebhookResponseBodyWithoutSecret() . '],"hasMore":false}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $list = $client->listWebhooks(array(
+            'status' => array(WebhookStatus::ACTIVE, WebhookStatus::DISABLED),
+            'eventType' => array(WebhookEventType::ENVELOPE_SENT, WebhookEventType::ENVELOPE_COMPLETED),
+            'url' => 'https://example.com/hook?tenant=a b',
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/webhooks', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            'status=active%2Cdisabled&eventType=envelope.sent%2Cenvelope.completed'
+                . '&url=https%3A%2F%2Fexample.com%2Fhook%3Ftenant%3Da%20b',
+            parse_url($request->getUrl(), PHP_URL_QUERY)
+        );
+
+        self::assertInstanceOf(ListWebhooksResponse::class, $list);
+        self::assertFalse($list->hasMore());
+        $webhooks = $list->getWebhooks();
+        self::assertCount(1, $webhooks);
+        self::assertSame('wh_123', $webhooks[0]->getId());
+        self::assertSame(array(WebhookEventType::ENVELOPE_SENT), $webhooks[0]->getEventTypes());
+        self::assertNull($webhooks[0]->getSecret());
+    }
+
+    public function testListRecipientsSendsItsFiltersAndParsesRecipients(): void
+    {
+        $body = '{"recipients":[' . $this->successfulRecipientResponseBody() . ',{"id":"rcp_456","email":"anna@example.com","signature":{"status":"active"}}],"hasMore":true}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $list = $client->listRecipients(array(
+            'email' => 'Anna+Signer@Example.com',
+            'name' => 'Anna Smith',
+            'signatureStatus' => array(StoredSignatureStatus::ACTIVE, StoredSignatureStatus::PENDING),
+            'envelopeId' => 'env_1',
+            'metadata' => array('customerId' => 'cus_123'),
+            'lastUsedAfter' => new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            'lastUsedBefore' => '2027-01-01',
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/recipients', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            'email=Anna%2BSigner%40Example.com&name=Anna%20Smith&signatureStatus=active%2Cpending&envelopeId=env_1'
+                . '&metadata%5BcustomerId%5D=cus_123&lastUsedAfter=2026-12-01T00%3A00%3A00.000Z&lastUsedBefore=2027-01-01',
+            parse_url($request->getUrl(), PHP_URL_QUERY)
+        );
+
+        self::assertInstanceOf(ListRecipientsResponse::class, $list);
+        self::assertTrue($list->hasMore());
+        $recipients = $list->getRecipients();
+        self::assertCount(2, $recipients);
+        self::assertSame('rcp_123', $recipients[0]->getId());
+        self::assertSame('rcp_456', $recipients[1]->getId());
+        self::assertNull($recipients[1]->getName());
+        self::assertNull($recipients[1]->getCreatedAt());
+        $signature = $recipients[1]->getSignature();
+        self::assertNotNull($signature);
+        self::assertSame(StoredSignatureStatus::ACTIVE, $signature->getStatus());
+    }
+
+    public function testListRecipientsStillFindsRecipientsByEmailAlone(): void
+    {
+        $transport = new RecordingTransport(new HttpResponse(200, '{"recipients":[],"hasMore":false}'));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $list = $client->listRecipients(array('email' => 'Anna@Example.com'));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame(
+            'https://api-sandbox.pdfgate.com/recipients?email=Anna%40Example.com',
+            $request->getUrl()
+        );
+        self::assertSame(array(), $list->getRecipients());
+    }
+
+    public function testListBrandingsSendsItsFiltersWithIsDefaultInLowerCaseAndParsesBrandings(): void
+    {
+        $body = '{"brandings":[' . $this->successfulBrandingResponseBody() . ',' . $this->successfulBrandingResponseBodyWithoutOptionalFields() . '],"hasMore":false}';
+        $urls = array();
+
+        foreach (array(true, false) as $isDefault) {
+            $transport = new RecordingTransport(new HttpResponse(200, $body));
+            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+            $list = $client->listBrandings(array(
+                'name' => 'Acme Corp',
+                'isDefault' => $isDefault,
+                'metadata' => array('brand' => 'acme'),
+            ));
+
+            $request = $transport->lastRequest;
+            self::assertNotNull($request);
+            self::assertSame('GET', $request->getMethod());
+            $urls[] = $request->getUrl();
+
+            self::assertInstanceOf(ListBrandingsResponse::class, $list);
+            self::assertFalse($list->hasMore());
+            $brandings = $list->getBrandings();
+            self::assertCount(2, $brandings);
+            self::assertSame('brd_123', $brandings[0]->getId());
+            self::assertSame('brd_456', $brandings[1]->getId());
+            self::assertFalse($brandings[1]->isDefault());
+        }
+
+        self::assertSame(
+            array(
+                'https://api-sandbox.pdfgate.com/brandings?name=Acme%20Corp&isDefault=true&metadata%5Bbrand%5D=acme',
+                'https://api-sandbox.pdfgate.com/brandings?name=Acme%20Corp&isDefault=false&metadata%5Bbrand%5D=acme',
+            ),
+            $urls
+        );
+    }
+
+    public function testListSigningTemplatesSendsItsFiltersAndParsesThePage(): void
+    {
+        $body = '{"signingTemplates":[' . $this->successfulSigningTemplateResponseBody() . ',' . $this->successfulSigningTemplateResponseBodyWithoutOptionalFields() . '],"hasMore":true}';
+        $transport = new RecordingTransport(new HttpResponse(200, $body));
+        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+
+        $list = $client->listSigningTemplates(array(
+            'name' => 'Employment contract',
+            'documentId' => 'tdoc_123',
+            'role' => 'employee',
+            'metadata' => array('department' => 'hr', 'year' => 2026, 'active' => true),
+            'limit' => 2,
+        ));
+
+        $request = $transport->lastRequest;
+        self::assertNotNull($request);
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/signing-templates', parse_url($request->getUrl(), PHP_URL_PATH));
+        self::assertSame(
+            'name=Employment%20contract&documentId=tdoc_123&role=employee&metadata%5Bdepartment%5D=hr'
+                . '&metadata%5Byear%5D=2026&metadata%5Bactive%5D=true&limit=2',
+            parse_url($request->getUrl(), PHP_URL_QUERY)
+        );
 
         self::assertInstanceOf(ListSigningTemplatesResponse::class, $list);
+        self::assertTrue($list->hasMore());
         $signingTemplates = $list->getSigningTemplates();
         self::assertCount(2, $signingTemplates);
         self::assertSame('tpl_123', $signingTemplates[0]->getId());
         self::assertSame(2, $signingTemplates[0]->getVersion());
         self::assertSame('tpl_456', $signingTemplates[1]->getId());
         self::assertNull($signingTemplates[1]->getVersion());
-        $pagination = $list->getPagination();
-        self::assertSame(1, $pagination->getPage());
-        self::assertSame(20, $pagination->getLimit());
-        self::assertSame(2, $pagination->getTotalRecords());
-        self::assertSame(1, $pagination->getTotalPages());
     }
 
-    public function testListSigningTemplatesSendsPageAndLimitAsQueryParameters(): void
+    /**
+     * The six list methods with their path and the key of their records.
+     *
+     * @return array<string,array{path: string, key: string}>
+     */
+    private function listMethods(): array
     {
-        $body = '{"signingTemplates":[],"pagination":{"page":1,"limit":20,"totalRecords":0,"totalPages":0}}';
-        $urls = array();
-
-        foreach (array(array('page' => 2, 'limit' => 50), array('limit' => 5), array('page' => 3)) as $query) {
-            $transport = new RecordingTransport(new HttpResponse(200, $body));
-            $client = PdfGateClient::createWithTransport('test_key_123', $transport);
-
-            $list = $client->listSigningTemplates($query);
-
-            $request = $transport->lastRequest;
-            self::assertNotNull($request);
-            self::assertSame('GET', $request->getMethod());
-            $urls[] = $request->getUrl();
-            self::assertSame(array(), $list->getSigningTemplates());
-            self::assertSame(0, $list->getPagination()->getTotalRecords());
-        }
-
-        self::assertSame(
-            array(
-                'https://api-sandbox.pdfgate.com/signing-templates?page=2&limit=50',
-                'https://api-sandbox.pdfgate.com/signing-templates?limit=5',
-                'https://api-sandbox.pdfgate.com/signing-templates?page=3',
-            ),
-            $urls
+        return array(
+            'listDocuments' => array('path' => '/documents', 'key' => 'documents'),
+            'listEnvelopes' => array('path' => '/envelopes', 'key' => 'envelopes'),
+            'listWebhooks' => array('path' => '/webhooks', 'key' => 'webhooks'),
+            'listRecipients' => array('path' => '/recipients', 'key' => 'recipients'),
+            'listSigningTemplates' => array('path' => '/signing-templates', 'key' => 'signingTemplates'),
+            'listBrandings' => array('path' => '/brandings', 'key' => 'brandings'),
         );
     }
 
-    public function testListSigningTemplatesRejectsResponseWithoutSigningTemplatesArray(): void
+    /**
+     * Calls one list method by its name and returns its records and hasMore.
+     *
+     * @param array<string,mixed> $query
+     * @return array{records: list<object>, hasMore: bool}
+     */
+    private function callList(PdfGateClient $client, string $method, array $query): array
     {
-        $transport = new RecordingTransport(new HttpResponse(200, '{"items":[],"pagination":{"page":1,"limit":20,"totalRecords":0,"totalPages":0}}'));
-        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+        switch ($method) {
+            case 'listDocuments':
+                $list = $client->listDocuments($query);
 
-        $this->expectException(TransportException::class);
-        $this->expectExceptionMessage('Expected "signingTemplates" to be an array in list signing templates response.');
+                return array('records' => $list->getDocuments(), 'hasMore' => $list->hasMore());
+            case 'listEnvelopes':
+                $list = $client->listEnvelopes($query);
 
-        $client->listSigningTemplates();
-    }
+                return array('records' => $list->getEnvelopes(), 'hasMore' => $list->hasMore());
+            case 'listWebhooks':
+                $list = $client->listWebhooks($query);
 
-    public function testListSigningTemplatesRejectsResponseWithoutPagination(): void
-    {
-        $transport = new RecordingTransport(new HttpResponse(200, '{"signingTemplates":[]}'));
-        $client = PdfGateClient::createWithTransport('test_key_123', $transport);
+                return array('records' => $list->getWebhooks(), 'hasMore' => $list->hasMore());
+            case 'listRecipients':
+                $list = $client->listRecipients($query);
 
-        $this->expectException(TransportException::class);
-        $this->expectExceptionMessage('Expected "pagination" to be an object in list signing templates response.');
+                return array('records' => $list->getRecipients(), 'hasMore' => $list->hasMore());
+            case 'listSigningTemplates':
+                $list = $client->listSigningTemplates($query);
 
-        $client->listSigningTemplates();
+                return array('records' => $list->getSigningTemplates(), 'hasMore' => $list->hasMore());
+            case 'listBrandings':
+                $list = $client->listBrandings($query);
+
+                return array('records' => $list->getBrandings(), 'hasMore' => $list->hasMore());
+        }
+
+        throw new RuntimeException('Unknown list method ' . $method);
     }
 
     public function testGetSigningTemplateUsesGetEndpointAndEncodesPathSegment(): void
@@ -2719,7 +3117,7 @@ final class PdfGateClientTest extends TestCase
 
     private function successfulSigningTemplateResponseBody(): string
     {
-        return '{"id":"tpl_123","name":"Employment contract","version":2,"documents":[{"documentId":"tdoc_123","name":"Contract","roles":[{"name":"employee","fields":[{"name":"employee_name","type":"text","required":true,"page":1,"description":"Your full name","maxLength":80,"disabled":false,"value":"Anna"},{"name":"start_date","type":"datetime","required":true,"page":1,"format":"dd/mm/yyyy","disabled":false,"autoFill":true},{"name":"contract_type","type":"select","required":false,"page":1,"options":[{"label":"Full time","value":"full"},{"label":"Part time"}]},{"name":"remote","type":"radio","required":false,"options":[{"label":"Yes","value":"yes","page":2,"buttonValue":"yes"},{"label":"No","value":"no","page":2,"buttonValue":"no"}]}]},{"name":"manager","fields":[{"name":"manager_signature","type":"signature","required":true,"page":2},{"name":"approved","type":"checkbox","required":false,"checked":true}]}]}],"metadata":{"department":"hr"},"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-02T00:00:00.000Z"}';
+        return '{"id":"tpl_123","name":"Employment contract","version":2,"documents":[{"documentId":"tdoc_123","name":"Contract","roles":[{"name":"employee","fields":[{"name":"employee_name","type":"text","required":true,"page":1,"description":"Your full name","maxLength":80,"disabled":false,"value":"Anna"},{"name":"start_date","type":"datetime","required":true,"page":1,"format":"dd/mm/yyyy","disabled":false,"autoFill":true},{"name":"contract_type","type":"select","required":false,"page":1,"options":[{"label":"Full time","value":"full"},{"label":"Part time"}]},{"name":"remote","type":"radio","required":false,"options":[{"label":"Yes","value":"yes"},{"label":"No","value":"no"}]}]},{"name":"manager","fields":[{"name":"manager_signature","type":"signature","required":true,"page":2},{"name":"approved","type":"checkbox","required":false,"checked":true}]}]}],"metadata":{"department":"hr"},"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-02T00:00:00.000Z"}';
     }
 
     private function successfulSigningTemplateResponseBodyWithoutOptionalFields(): string

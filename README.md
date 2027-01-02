@@ -282,7 +282,7 @@ $envelope = $client->createEnvelope([
     ],
 ]);
 
-$brandings = $client->listBrandings();
+$brandings = $client->listBrandings(['name' => 'Acme Corp'])->getBrandings();
 $fetched = $client->getBranding($branding->getId());
 
 // Only the fields you pass change. Pass a new `logo` to replace the image.
@@ -334,9 +334,9 @@ echo $envelope->getTemplate()->getVersion(); // 1
 
 $client->sendEnvelope($envelope->getId());
 
-$list = $client->listSigningTemplates(['page' => 1, 'limit' => 20]);
+$list = $client->listSigningTemplates(['limit' => 20]);
 $signingTemplates = $list->getSigningTemplates();
-$pagination = $list->getPagination();
+$hasMore = $list->hasMore();
 $fetched = $client->getSigningTemplate($template->getId());
 
 // Only the fields you pass change. `documents` replaces every document of the template.
@@ -366,8 +366,8 @@ $recipient = $client->createRecipient([
     'metadata' => ['customerId' => 'cus_123'],
 ]);
 
-// Case-insensitive lookup, oldest first.
-$recipients = $client->listRecipients('anna@example.com');
+// Case-insensitive lookup, newest first.
+$recipients = $client->listRecipients(['email' => 'anna@example.com'])->getRecipients();
 
 $fetched = $client->getRecipient($recipient->getId());
 
@@ -504,10 +504,71 @@ $webhook = $client->createWebhook([
 ]);
 
 $fetched = $client->getWebhook($webhook->getId());
+
+// List the webhooks that receive an event.
+$webhooks = $client->listWebhooks([
+    'eventType' => [WebhookEventType::ENVELOPE_COMPLETED],
+])->getWebhooks();
+
 $client->deleteWebhook($webhook->getId());
 ```
 
-For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createBranding`, `listBrandings`, `getBranding`, `updateBranding`, `deleteBranding`, `createSigningTemplate`, `listSigningTemplates`, `getSigningTemplate`, `updateSigningTemplate`, `deleteSigningTemplate`, `createSigningTemplateEnvelope`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
+### Lists
+
+Six methods list the records of your account: `listDocuments()`, `listEnvelopes()`, `listRecipients()`, `listSigningTemplates()`, `listBrandings()` and `listWebhooks()`. They all work the same way.
+
+- Each method takes one optional array of parameters and works with no arguments.
+- Records come newest first, one page at a time.
+- `limit` is the number of records on a page, from 1 to 100, 10 by default.
+- The response has a getter for its records and `hasMore()`. When `hasMore()` is `true`, send the ID of the last record as `startingAfter` to get the next page.
+- Every filter is an exact match, and a record must match all the filters you send.
+- A filter that takes several values is an array, and a record with any of the values matches.
+- A date is a `DateTimeInterface` or an ISO 8601 string. A `DateTimeInterface` is sent in UTC and a string is sent as given. `...After` includes the moment and `...Before` leaves it out.
+- `metadata` matches top-level keys of the metadata, up to 10 keys. Each value is a string, a number or a boolean.
+
+```php
+use PdfGate\Enum\EnvelopeStatus;
+
+// The newest 10 documents.
+$list = $client->listDocuments();
+$documents = $list->getDocuments();
+$hasMore = $list->hasMore();
+
+// Every envelope of one customer that is still open, page by page.
+$query = [
+    'status' => [EnvelopeStatus::CREATED, EnvelopeStatus::IN_PROGRESS],
+    'metadata' => ['customerId' => 'cus_123'],
+    'limit' => 100,
+];
+do {
+    $page = $client->listEnvelopes($query);
+    foreach ($page->getEnvelopes() as $envelope) {
+        echo $envelope->getId() . ' ' . $envelope->getStatus() . PHP_EOL;
+        // The ID of the last envelope of the page starts the next page.
+        $query['startingAfter'] = $envelope->getId();
+    }
+} while ($page->hasMore());
+
+// Documents generated in December 2026.
+$december = $client->listDocuments([
+    'type' => ['from_html'],
+    'createdAfter' => '2026-12-01',
+    'createdBefore' => new \DateTimeImmutable('2027-01-01T00:00:00Z'),
+]);
+```
+
+| Method | Records | Filters besides `limit`, `startingAfter`, `createdAfter` and `createdBefore` |
+| --- | --- | --- |
+| `listDocuments()` | `getDocuments()` | `type`, `status`, `derivedFrom`, `envelopeId`, `metadata`, `expiresAfter`, `expiresBefore` |
+| `listEnvelopes()` | `getEnvelopes()` | `status`, `source`, `recipientEmail`, `recipientId`, `templateId`, `brandingId`, `documentId`, `metadata`, `completedAfter`, `completedBefore`, `expiresAfter`, `expiresBefore` |
+| `listRecipients()` | `getRecipients()` | `email`, `name`, `signatureStatus`, `envelopeId`, `metadata`, `lastUsedAfter`, `lastUsedBefore` |
+| `listSigningTemplates()` | `getSigningTemplates()` | `name`, `documentId`, `role`, `metadata` |
+| `listBrandings()` | `getBrandings()` | `name`, `isDefault`, `metadata` |
+| `listWebhooks()` | `getWebhooks()` | `status`, `eventType`, `url` |
+
+A listed document has no file URL, so `getFileUrl()` returns `null`. Call `getDocument()` for a link to its file. A listed envelope has the fields of each recipient with their name and type only. Call `getEnvelope()` for their values. Draft envelopes are listed only when `status` asks for them. A recipient of a draft envelope can have no email yet, and `getEmail()` then returns `null`.
+
+For complete operation examples (`flattenPdf`, `addFormFields`, `compressPdf`, `protectPdf`, `watermarkPdf`, `extractPdfFormData`, `listDocuments`, `getDocument`, `deleteDocument`, `createEnvelope`, `sendEnvelope`, `listEnvelopes`, `getEnvelope`, `createEmbedLink`, `changeEnvelopeRecipient`, `createBranding`, `listBrandings`, `getBranding`, `updateBranding`, `deleteBranding`, `createSigningTemplate`, `listSigningTemplates`, `getSigningTemplate`, `updateSigningTemplate`, `deleteSigningTemplate`, `createSigningTemplateEnvelope`, `createRecipient`, `listRecipients`, `getRecipient`, `updateRecipient`, `deleteRecipient`, `requestRecipientSignature`, `removeRecipientSignature`, `createWebhook`, `listWebhooks`, `getWebhook`, `deleteWebhook`), see [API](docs/guides/api.md).
 
 To download generated files, enable **Save files for one month** in PDFGate Dashboard settings.
 
