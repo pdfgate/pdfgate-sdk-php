@@ -104,6 +104,31 @@ foreach ($envelope->getViewers() as $viewer) {
 $sentEnvelope = $client->sendEnvelope('69c0fa44f83ca6a7015f1c8c');
 ```
 
+## List Envelopes
+
+`listEnvelopes()` returns the envelopes of the account, newest first, one page at a time. It works with no arguments. See [Lists](#lists) for the paging, the dates and the `metadata` filter that every list shares.
+
+```php
+use PdfGate\Enum\EnvelopeSource;
+use PdfGate\Enum\EnvelopeStatus;
+
+$list = $client->listEnvelopes([
+    'status' => [EnvelopeStatus::CREATED, EnvelopeStatus::IN_PROGRESS],
+    'source' => EnvelopeSource::API,
+    'metadata' => ['customerId' => 'cus_123'],
+]);
+
+foreach ($list->getEnvelopes() as $envelope) {
+    echo $envelope->getId();
+}
+```
+
+- `status` takes one or more `EnvelopeStatus` values. Draft envelopes are returned only when `status` asks for them.
+- `source` is `EnvelopeSource::API` or `EnvelopeSource::DASHBOARD`.
+- `recipientEmail`, `recipientId`, `templateId`, `brandingId` and `documentId` return the envelopes that have that recipient, signing template, branding or document.
+- `completedAfter`, `completedBefore`, `expiresAfter` and `expiresBefore` are dates.
+- The fields of a recipient carry their name and type only. Use `getEnvelope()` to read their values.
+
 ## Get Envelope
 
 `getEnvelope()` retrieves the current envelope state so you can inspect overall status, document progress, and recipient status details.
@@ -197,11 +222,18 @@ $envelope = $client->createEnvelope([
 
 ## List Brandings
 
-`listBrandings()` returns the brandings of the account, newest first.
+`listBrandings()` returns the brandings of the account, newest first, one page at a time. It works with no arguments. See [Lists](#lists) for the paging, the dates and the `metadata` filter that every list shares.
 
 ```php
-$brandings = $client->listBrandings();
+$list = $client->listBrandings(['name' => 'Acme Corp']);
+
+foreach ($list->getBrandings() as $branding) {
+    echo $branding->getName();
+}
 ```
+
+- `name` returns the brandings with that name.
+- `isDefault` returns the default branding when `true` and the other brandings when `false`.
 
 ## Get Branding
 
@@ -260,17 +292,21 @@ foreach ($document->getRoles() as $role) {
 
 ## List Signing Templates
 
-`listSigningTemplates()` returns the signing templates of the account, newest first, one page at a time. It works with no arguments. `page` starts from 1 and defaults to 1. `limit` goes from 1 to 100 and defaults to 20. Signing templates built in the dashboard are returned too.
+`listSigningTemplates()` returns the signing templates of the account, newest first, one page at a time. It works with no arguments. Signing templates built in the dashboard are returned too. See [Lists](#lists) for the paging, the dates and the `metadata` filter that every list shares.
 
 ```php
-$list = $client->listSigningTemplates(['page' => 1, 'limit' => 20]);
+$list = $client->listSigningTemplates(['role' => 'employee', 'limit' => 20]);
 
 foreach ($list->getSigningTemplates() as $template) {
     echo $template->getName();
 }
 
-echo $list->getPagination()->getTotalRecords();
+echo $list->hasMore() ? 'more pages' : 'last page';
 ```
+
+- `name` returns the signing templates with that name.
+- `documentId` returns the signing template that has a document with that `documentId`.
+- `role` returns the signing templates that have a role with that name.
 
 ## Get Signing Template
 
@@ -343,11 +379,22 @@ $recipient = $client->createRecipient([
 
 ## List Recipients
 
-`listRecipients()` returns the stored recipients with the given email (case-insensitive), oldest first.
+`listRecipients()` returns the recipients stored in the account, newest first, one page at a time. It works with no arguments. See [Lists](#lists) for the paging, the dates and the `metadata` filter that every list shares.
 
 ```php
-$recipients = $client->listRecipients('anna@example.com');
+$list = $client->listRecipients(['email' => 'anna@example.com']);
+
+foreach ($list->getRecipients() as $recipient) {
+    echo $recipient->getId();
+}
 ```
+
+- `email` matches in any letter case. The same email may map to several recipients.
+- `name` returns the recipients with that name.
+- `signatureStatus` takes one or more `StoredSignatureStatus` values.
+- `envelopeId` returns the recipients of that envelope.
+- `lastUsedAfter` and `lastUsedBefore` are dates.
+- The image of a stored signature is not returned. Use `getRecipient()` to read it.
 
 ## Get Recipient
 
@@ -459,6 +506,29 @@ $formData = $client->extractPdfFormData([
 ]);
 ```
 
+## List Documents
+
+`listDocuments()` returns the documents of the account, newest first, one page at a time. It works with no arguments. See [Lists](#lists) for the paging, the dates and the `metadata` filter that every list shares.
+
+```php
+$list = $client->listDocuments([
+    'type' => ['from_html', 'uploaded'],
+    'status' => ['completed'],
+    'createdAfter' => '2026-12-01',
+]);
+
+foreach ($list->getDocuments() as $document) {
+    echo $document->getId();
+}
+```
+
+- `type` takes one or more of `from_html`, `uploaded`, `flattened`, `watermarked`, `encrypted`, `compressed`, `signed`, `signature_audit_log`, `document_fields_added` and `signing_template`.
+- `status` takes one or more of `completed`, `processing`, `expired` and `failed`.
+- `derivedFrom` returns the documents that were created from that document.
+- `envelopeId` returns the source documents, the signed documents and the audit logs of that envelope.
+- `expiresAfter` and `expiresBefore` are dates and compare the time the file of a document expires.
+- The documents are returned without a file URL. Use `getDocument()` to get a link to the file of a document.
+
 ## Get Document Metadata
 
 ```php
@@ -478,3 +548,54 @@ fclose($stream);
 ```
 
 To download generated files, enable **Save files for one month** in PDFGate Dashboard settings.
+
+## List Webhooks
+
+`listWebhooks()` returns the webhooks of the account, newest first, one page at a time. It works with no arguments. See [Lists](#lists) for the paging and the dates that every list shares.
+
+```php
+use PdfGate\Enum\WebhookEventType;
+use PdfGate\Enum\WebhookStatus;
+
+$list = $client->listWebhooks([
+    'status' => [WebhookStatus::ACTIVE],
+    'eventType' => [WebhookEventType::ENVELOPE_COMPLETED],
+]);
+
+foreach ($list->getWebhooks() as $webhook) {
+    echo $webhook->getUrl();
+}
+```
+
+- `status` takes one or more `WebhookStatus` values.
+- `eventType` takes one or more `WebhookEventType` values and returns the webhooks subscribed to any of them.
+- `url` returns the webhook with that URL.
+- The secret of a webhook is not returned.
+
+## Lists
+
+`listDocuments()`, `listEnvelopes()`, `listRecipients()`, `listSigningTemplates()`, `listBrandings()` and `listWebhooks()` all work the same way.
+
+- Each method takes one optional array of parameters. Records come newest first, one page at a time.
+- `limit` is the number of records on a page, from 1 to 100, 10 by default.
+- The response has a getter for its records and `hasMore()`. When `hasMore()` is `true`, send the ID of the last record as `startingAfter` to get the next page.
+- `createdAfter` and `createdBefore` are taken by every list.
+- Every filter is an exact match, and a record must match all the filters you send.
+- A filter that takes several values is an array, and a record with any of the values matches.
+- A date is a `DateTimeInterface` or an ISO 8601 string such as `2026-12-01` or `2026-12-01T10:00:00Z`. A `DateTimeInterface` is sent in UTC and a string is sent as given. `...After` includes the moment and `...Before` leaves it out.
+- `metadata` matches top-level keys of the metadata, up to 10 keys. Each value is a string, a number or a boolean. Webhooks have no `metadata` filter.
+
+```php
+$query = ['metadata' => ['customerId' => 'cus_123'], 'limit' => 100];
+
+do {
+    $page = $client->listDocuments($query);
+    foreach ($page->getDocuments() as $document) {
+        echo $document->getId();
+        // The ID of the last document of the page starts the next page.
+        $query['startingAfter'] = $document->getId();
+    }
+} while ($page->hasMore());
+```
+
+A refusal of the API, such as a `limit` above 100, is thrown as an `ApiException` with status 400.

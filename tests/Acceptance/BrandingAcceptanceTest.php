@@ -139,11 +139,27 @@ HTML;
         self::assertSame($branding->getId(), $fetched->getId());
         self::assertSame($branding->getLogoUrl(), $fetched->getLogoUrl());
 
+        $list = self::$client->listBrandings(array('name' => $branding->getName(), 'limit' => 100));
         $ids = array();
-        foreach (self::$client->listBrandings() as $item) {
+        foreach ($list->getBrandings() as $item) {
             $ids[] = $item->getId();
         }
         self::assertContains($branding->getId(), $ids);
+
+        $notDefault = self::$client->listBrandings(array(
+            'name' => $branding->getName(),
+            'isDefault' => false,
+            'limit' => 100,
+        ));
+        $ids = array();
+        foreach ($notDefault->getBrandings() as $item) {
+            self::assertFalse($item->isDefault());
+            $ids[] = $item->getId();
+        }
+        self::assertContains($branding->getId(), $ids);
+
+        $newest = self::$client->listBrandings(array('limit' => 1));
+        self::assertCount(1, $newest->getBrandings());
     }
 
     /**
